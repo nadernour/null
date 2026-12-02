@@ -11,7 +11,7 @@
 - The exit code of `--run-tests` is the verdict, not the summary line. Debug builds assert at exit if the validation layer reported anything, so "ALL UNIT TEST SUITES PASSED" followed by a crash is a failure. Search the log (`build/<preset>/bin/logs/`) for `validation layer:` and `[TEST FAIL]`.
 - A change is done when the debug build and tests pass and the `development` and `shipping` presets also build: CI builds all three on GCC and MSVC, and Shipping compiles out the test runner and asserts.
 - Tests: `NE_TEST_CASE("suite", "name")` in `src/tests/unit/<area>_test.cpp`. Sources are globbed, so a new file needs no CMake edit. There is no filter flag; the whole suite runs.
-- `cmake --build` recompiles a file, shaders included, only when it's newer than its output; a file swapped in with its old timestamp (`Copy-Item`, `cp -p`) is skipped, so touch it first. Shaders compile into `build/<preset>/bin/compiled_shaders/`; the downloaded compiler is `build/<preset>/_deps/slang-src/bin/slangc`.
+- `cmake --build` recompiles a file, shaders included, only when it's newer than its output; a file swapped in with its old timestamp (`Copy-Item`, `cp -p`) is skipped, so touch it first. Shaders compile into `build/<preset>/bin/compiled_shaders/`; the downloaded compiler is `tools/downloads/slang/bin/slangc`.
 
 ## Code
 - Exceptions are compiled out (`-fno-exceptions`, `_HAS_EXCEPTIONS=0`): no `try` / `throw`; use the `std::error_code` overloads of `std::filesystem`.

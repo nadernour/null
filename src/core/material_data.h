@@ -61,7 +61,7 @@ struct TextureSampler {
 // A texture from ResourceManager::createTexture() and its sampler
 struct TextureSlot {
   uint32_t texture = 0; // ResourceManager::kFallbackTextureIndex, the white texture, for an empty slot
-  TextureSampler sampler;
+  TextureSampler sampler{};
 };
 
 // Nits for a unitless emissive of 1, in every format that has no unit; 1000 is Godot's default. One value for all of
@@ -85,7 +85,7 @@ struct MaterialParams {
 
 struct MaterialData {
   std::string name;
-  MaterialParams params;
+  MaterialParams params{};
   TextureSlot baseColorTexture{};         // sRGB
   TextureSlot metallicRoughnessTexture{}; // Linear; G = roughness, B = metallic
   TextureSlot normalTexture{};            // Linear

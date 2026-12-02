@@ -114,7 +114,8 @@ The steps are in order, each building on the one before; they bring physically b
 * **OS**: Linux or Windows 10 / 11.
 * **Compiler**: C++20 with `<format>` and time zones: GCC 14+ or MSVC 2022.
 * **Build Tools**: CMake 3.24+ and Ninja.
-* **Shader Compiler**: Nothing to install: the first configure of each build folder downloads Slang.
+* **Shader Compiler**: Nothing to install: the first configure downloads Slang into `tools/downloads/`, which every build folder shares.
+* **Content Downloads**: The first configure also downloads the glTF test models into `content/downloads/`. To change one, edit its folder, run `cmake -P tools/upload.cmake content/downloads/<name>`, and put the SHA-256 it prints in its `ne_download` line in `tools/content.cmake`. Upload before switching commits: configure replaces the folder whenever that line's hash differs from the one it extracted.
 * **Validation Layers** (optional, Debug builds): From the Vulkan SDK or a distro package such as `vulkan-validationlayers`; without them, Debug builds run unvalidated.
 * **GPU**: A Vulkan 1.3 driver and loader (`libvulkan1` on Debian / Ubuntu) with dynamic rendering, synchronization2, buffer device address, descriptor indexing, multi-draw indirect, anisotropic filtering, and depth clamp. Mesa's lavapipe (software Vulkan) works too.
 

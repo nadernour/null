@@ -80,7 +80,7 @@ constexpr uint32_t packTexture(uint32_t iTextureIndex, uint32_t iSamplerIndex) {
 
 // What every draw of a view shares
 struct GlobalUniforms {
-  Mat4 viewProj;
+  Mat4 viewProj{};
   VkDeviceAddress lights = 0;       // Offset 64, so the addresses stay 8-byte aligned; 0 when lightCount is 0
   VkDeviceAddress shadows = 0;      // ShadowData, read only when shadowLight names a light
   Vec4 eye{0.0f, 0.0f, 0.0f, 1.0f}; // Perspective camera: (position, 1). Orthographic: (backward direction, 0)

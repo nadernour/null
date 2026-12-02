@@ -71,7 +71,7 @@ Phases 1–6 are done. Their task lists are in git history (`git show 32ada07:re
 What Phases 1–6 learned that still applies to new code.
 
 **Shaders and layouts**
-- Slang reads buffer pointers with natural (scalar) layout, so C++ structs match as-is. Push constants use std430: keep push-constant structs to 64-bit addresses and 32-bit scalars, never `float3`. To check a layout, run `build/debug/_deps/slang-src/bin/slangc <file> -target spirv-asm ...` and read the `OpMemberDecorate ... Offset` lines.
+- Slang reads buffer pointers with natural (scalar) layout, so C++ structs match as-is. Push constants use std430: keep push-constant structs to 64-bit addresses and 32-bit scalars, never `float3`. To check a layout, run `tools/downloads/slang/bin/slangc <file> -target spirv-asm ...` and read the `OpMemberDecorate ... Offset` lines.
 - Don't compare a Slang pointer with null: Slang turns the address into a 64-bit integer, which needs `shaderInt64`, a feature the engine doesn't enable. Mark what's absent with a count or an index instead, as `lightCount` and `shadowLight` do.
 - Index descriptor arrays with `NonUniformResourceIndex`. One instanced draw holds instances with different materials and samplers, and indexing without it is undefined behavior that shows up only on some GPUs.
 - `CMakeLists.txt` compiles every `shaders/*.slang` file, and each command depends only on its own file. Until a shared module is really needed, duplicate the bindless declarations. If you add one, exclude it from the compile loop and add it to every shader's `DEPENDS`.
@@ -128,7 +128,7 @@ What Phases 1–6 learned that still applies to new code.
    - `image_importer::importHdrFromFile` loads Radiance `.hdr` files with `stbi_loadf` as float RGBA.
    - Convert them on the CPU to half floats (`R16G16B16A16_SFLOAT`) with `math::floatToHalf`, as half-float `ImageData`; linear filtering of `R32G32B32A32_SFLOAT` isn't guaranteed.
    - **Orientation:** the image's middle column faces +X (forward), the column a quarter of the way in from the left +Y (left), and the top row +Z: standing at the origin and looking forward, you see the middle of the panorama the right way round. For a direction d, u = 0.5 − atan2(d.y, d.x) / 2π and v = acos(d.z) / π, with v = 0 the top row. That's Blender's horizontal mapping (Cycles' `direction_to_equirectangular`), whose world is Z-up too, so a map faces the same way in both. USD dome lights put their pole on +Y (`UsdLuxDomeLight`), so a dome light from a USD scene needs a rotation to match.
-3. **Assets:** a CC0 HDRI from Poly Haven (1k or 2k `.hdr`), added to `render_test.md`'s asset bundle. If Phase 7 comes before that bundle, commit one file of 2 MB or less instead. CI's test generates its own map (see **Tests**), so CI downloads nothing.
+3. **Assets:** a CC0 HDRI from Poly Haven (1k or 2k `.hdr`), in its own folder in `content/downloads/`, not `test_assets`: it's the app's sky. Upload it with `tools/upload.cmake` and add its `ne_download` line to `tools/content.cmake`. CI's test generates its own map (see **Tests**), so it doesn't depend on the HDRI.
 4. **Precompute at load** (graphics passes, one fullscreen triangle per face and mip):
    - equirectangular map → 512² environment cube with full mips;
    - prefiltered specular cube, 256² with 6 mips; mip m holds roughness m / 5. Use GGX importance sampling that reads the environment's mips by sample density (filtered importance sampling, which avoids fireflies). Port it from the reference's own `source/shaders/ibl_filtering.frag` in KhronosGroup/glTF-Sample-Renderer (Apache 2.0), keeping its names;
@@ -176,7 +176,7 @@ What Phases 1–6 learned that still applies to new code.
 
 ## Verification Assets
 - **Khronos glTF Sample Viewer** (github.khronos.org/glTF-Sample-Viewer-Release): the reference renderer, with a PBR Neutral tonemapper option. Its rendering code, to port from, is in github.com/KhronosGroup/glTF-Sample-Renderer.
-- **Models:** `render_test.md` lists the Khronos test models and what each checks. Until its Test Assets window lands, load one in place of the helmet in a local change to `BasicApp`, and don't commit that; `content/` stays small.
+- **Models:** `content/downloads/test_assets/README.md` lists the Khronos test models, what each checks, and their licenses. To check one, load it in place of the helmet in a local change to `BasicApp`, and don't commit that.
 
 ## Later (Outside This Plan)
 - **Anti-aliasing:** MSAA on the scene target suits forward rendering; decide before Render Views. An entity-ID target can't be averaged, so resolve it with sample zero.
