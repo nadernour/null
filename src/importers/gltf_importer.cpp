@@ -253,11 +253,6 @@ Transform importNodeTransform(const cgltf_node& iNode) {
     gltfTransform.scale = Vec3(iNode.scale[0], iNode.scale[1], iNode.scale[2]);
   }
 
-  if (gltfTransform.scale.x * gltfTransform.scale.y * gltfTransform.scale.z < 0.0f) {
-    NE_WARN("GltfImporter: Node '{}' is mirrored (negative scale determinant); its winding will render inverted",
-            iNode.name ? iNode.name : "");
-  }
-
   return Transform(toEngineAxes(gltfTransform.position), toEngineAxes(gltfTransform.rotation), toEngineAxes(gltfTransform.scale));
 }
 

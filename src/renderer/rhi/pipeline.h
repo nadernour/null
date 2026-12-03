@@ -19,7 +19,8 @@ public:
     Alpha // Transparent surfaces: color x alpha + what's behind x (1 - alpha)
   };
 
-  // The cull mode isn't part of it: it's dynamic state, which whoever records a draw sets with vkCmdSetCullMode
+  // The cull mode and front face aren't part of it: they're dynamic state, which whoever records a draw sets with
+  // vkCmdSetCullMode and vkCmdSetFrontFace
   struct Config {
     // The compiled shader, which holds every stage's entry point
     struct Shader {

@@ -64,7 +64,10 @@ struct InstanceData {
   float4x4 normalMatrix;
   float4 color;
   uint materialIndex;
+  uint flags;
 };
+
+static const uint kInstanceMirrored = 1u << 0;
 
 struct Material {
   float4 baseColor;
@@ -155,8 +158,9 @@ VSOutput vertMain(VSInput input) {
   output.worldPos = worldPos.xyz;
   output.normal = normalize(mul((float3x3)inst.normalMatrix, v.normal));
   // The model matrix, not the normal matrix: a tangent lies in the surface, and the normal matrix keeps the normal
-  // perpendicular to it under non-uniform scale
-  output.tangent = float4(normalize(mul((float3x3)inst.modelMatrix, v.tangent.xyz)), v.tangent.w);
+  // perpendicular to it under non-uniform scale. A mirror reverses cross(N, T) against the transformed bitangent, so w flips.
+  float handedness = (inst.flags & kInstanceMirrored) != 0 ? -v.tangent.w : v.tangent.w;
+  output.tangent = float4(normalize(mul((float3x3)inst.modelMatrix, v.tangent.xyz)), handedness);
   output.uv = v.uv;
   output.color = v.color * inst.color;
   output.materialIndex = inst.materialIndex;

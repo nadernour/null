@@ -65,13 +65,15 @@ private:
     uint32_t materialIndex;
     AlphaMode alphaMode;
     bool doubleSided;
+    bool mirrored;
     float distance; // From the camera to the entity's origin; orders blended draws
   };
 
-  // One multi-draw: one alpha mode (the pipeline) and one sidedness (the cull mode)
+  // One multi-draw: one alpha mode (the pipeline), one sidedness (the cull mode), and one winding (the front face)
   struct Batch {
     AlphaMode alphaMode;
     bool doubleSided;
+    bool mirrored;
     uint32_t firstDraw; // Into the frame's draw infos and indirect commands
     uint32_t drawCount;
   };

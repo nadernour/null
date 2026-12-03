@@ -2,6 +2,7 @@
 
 #include "tests/test_runner.h"
 #include "core/math/math.h"
+#include "core/math/transform.h"
 
 namespace ne::test {
 
@@ -76,6 +77,15 @@ NE_TEST_CASE("mat4", "Mat4 Memory Layout & POD Properties") {
 
   Mat4 m;
   NE_TEST_ASSERT(m.data() == &m[0][0], "Mat4 data() must point to column 0 row 0.");
+}
+
+NE_TEST_CASE("mat4", "Mat4 Upper 3x3 Determinant") {
+  const Mat4 scaled(Vec4(2.0f, 0.0f, 0.0f, 0.0f), Vec4(0.0f, 3.0f, 0.0f, 0.0f), Vec4(0.0f, 0.0f, 4.0f, 0.0f),
+                    Vec4(5.0f, 6.0f, 7.0f, 1.0f));
+  NE_TEST_ASSERT(math::equals(scaled.determinant3x3(), 24.0f), "The scales' product; translation doesn't count.");
+
+  const Mat4 mirrored = Transform(Vec3(1.0f), Quat::angleAxis(0.7f, Vec3(0.0f, 0.0f, 1.0f)), Vec3(-1.0f, 2.0f, 1.0f)).toMatrix();
+  NE_TEST_ASSERT(math::equals(mirrored.determinant3x3(), -2.0f), "A rotation keeps it; one negative scale flips its sign.");
 }
 
 NE_TEST_CASE("mat4", "Mat4 Singular Inversion Fallback") {

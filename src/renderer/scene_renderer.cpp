@@ -137,6 +137,7 @@ void SceneRenderer::prepare(Registry& ioRegistry, const SceneView& iCameraView) 
         }
         const Mat4& world = iTransform.getWorldMatrix();
         const Vec3 position = world[3].xyz();
+        const bool mirrored = world.determinant3x3() < 0.0f;
         const float distance = isOrthographic ? position.dot(-eye) : (position - eye).length();
         const std::vector<Mesh::Submesh>& submeshes = iMesh.mesh->getSubmeshes();
         const size_t drawnCount = math::min(submeshes.size(), iMesh.materials.size());
@@ -149,14 +150,15 @@ void SceneRenderer::prepare(Registry& ioRegistry, const SceneView& iCameraView) 
                                           .materialIndex = material->getMaterialIndex(),
                                           .alphaMode = material->getAlphaMode(),
                                           .doubleSided = material->isDoubleSided(),
+                                          .mirrored = mirrored,
                                           .distance = distance});
           }
         }
       });
 
   // Opaque first, to fill depth before the masked draws, whose discard keeps them from writing depth early; blended last,
-  // far to near, so they blend in order. Sidedness then groups the cull modes, and submesh last puts the draws upload()
-  // merges together.
+  // far to near, so they blend in order. Sidedness and winding then group the cull modes and front faces, and submesh last puts
+  // the draws upload() merges together.
   std::sort(mDrawCalls.begin(), mDrawCalls.end(), [](const DrawCall& iA, const DrawCall& iB) {
     if (iA.alphaMode != iB.alphaMode) {
       return iA.alphaMode < iB.alphaMode;
@@ -166,6 +168,9 @@ void SceneRenderer::prepare(Registry& ioRegistry, const SceneView& iCameraView) 
     }
     if (iA.doubleSided != iB.doubleSided) {
       return iA.doubleSided < iB.doubleSided;
+    }
+    if (iA.mirrored != iB.mirrored) {
+      return iA.mirrored < iB.mirrored;
     }
     return iA.submesh < iB.submesh;
   });
@@ -190,8 +195,9 @@ void SceneRenderer::upload(UploadAllocator& ioUploadAllocator) {
   while (i < mDrawCalls.size()) {
     const AlphaMode alphaMode = mDrawCalls[i].alphaMode;
     const bool doubleSided = mDrawCalls[i].doubleSided;
+    const bool mirrored = mDrawCalls[i].mirrored;
     const auto isInBatch = [&](const DrawCall& iDrawCall) {
-      return iDrawCall.alphaMode == alphaMode && iDrawCall.doubleSided == doubleSided;
+      return iDrawCall.alphaMode == alphaMode && iDrawCall.doubleSided == doubleSided && iDrawCall.mirrored == mirrored;
     };
     const uint32_t firstDraw = static_cast<uint32_t>(drawInfos.size());
 
@@ -203,7 +209,8 @@ void SceneRenderer::upload(UploadAllocator& ioUploadAllocator) {
         instanceData.push_back(gpu::InstanceData{.modelMatrix = drawCall.transform,
                                                  .normalMatrix = drawCall.transform.inversed().transposed(),
                                                  .color = drawCall.color,
-                                                 .materialIndex = drawCall.materialIndex});
+                                                 .materialIndex = drawCall.materialIndex,
+                                                 .flags = drawCall.mirrored ? gpu::kInstanceMirrored : 0u});
         ++i;
       }
 
@@ -219,6 +226,7 @@ void SceneRenderer::upload(UploadAllocator& ioUploadAllocator) {
 
     mBatches.push_back(Batch{.alphaMode = alphaMode,
                              .doubleSided = doubleSided,
+                             .mirrored = mirrored,
                              .firstDraw = firstDraw,
                              .drawCount = static_cast<uint32_t>(drawInfos.size()) - firstDraw});
   }
@@ -251,7 +259,9 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
   const bool isShadowView = iView.kind == SceneView::Kind::Shadow;
   const auto& pipelines = isShadowView ? mShadowPipelines : mPipelines;
   const Pipeline* boundPipeline = nullptr;
-  std::optional<VkCullModeFlags> boundCullMode; // Unknown until the first batch sets it
+  // Unknown until the first batch sets them
+  std::optional<VkCullModeFlags> boundCullMode;
+  std::optional<VkFrontFace> boundFrontFace;
   for (const Batch& batch : mBatches) {
     if (isShadowView && !castsShadows(batch.alphaMode)) {
       continue;
@@ -265,6 +275,11 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
     if (boundCullMode != cullMode) {
       boundCullMode = cullMode;
       vkCmdSetCullMode(iCommandBuffer, cullMode);
+    }
+    const VkFrontFace frontFace = batch.mirrored ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    if (boundFrontFace != frontFace) {
+      boundFrontFace = frontFace;
+      vkCmdSetFrontFace(iCommandBuffer, frontFace);
     }
 
     // SV_DrawIndex counts from 0 in each multi-draw, so the draw infos start at the batch's first

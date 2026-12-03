@@ -71,10 +71,10 @@ NE_TEST_CASE("renderer", "A Frame's Uploads Can Outgrow One Block") {
   NE_TEST_ASSERT(!ioContext.app->getWindow()->shouldClose(), "The window stayed open, so all three frames ran.");
 }
 
-// One half-transparent cube per alpha mode and sidedness, in front of BasicApp's camera, so every scene pipeline draws
-// with both cull modes, and BasicApp's sun draws the opaque and masked ones through both shadow pipelines. Catches, for
-// example, a draw before its dynamic cull mode is set.
-NE_TEST_CASE("renderer", "Frames Render Every Alpha Mode, Single- And Double-Sided") {
+// One half-transparent cube per alpha mode, sidedness, and winding, in front of BasicApp's camera, so every scene pipeline
+// draws with both cull modes and both front faces, and BasicApp's sun draws the opaque and masked ones through both shadow
+// pipelines. Catches, for example, a draw before its dynamic cull mode or front face is set.
+NE_TEST_CASE("renderer", "Frames Render Every Alpha Mode, Sidedness, And Winding") {
   ResourceManager& resources = *ioContext.app->getResourceManager();
   Registry& registry = *ioContext.app->getRegistry();
   std::shared_ptr<Mesh> cube = resources.createMesh(mesh_utils::createBoxMeshData(Vec3(0.15f)));
@@ -86,11 +86,14 @@ NE_TEST_CASE("renderer", "Frames Render Every Alpha Mode, Single- And Double-Sid
           .name = "Variant",
           .params = {.baseColor = LinearColor{1.0f, 1.0f, 1.0f, 0.5f}, .alphaMode = alphaMode, .doubleSided = doubleSided}});
 
-      Entity entity = registry.createEntity();
-      const float y = -0.5f + 0.2f * static_cast<float>(entities.size());
-      registry.addComponent<TransformComponent>(entity, Transform(Vec3(-2.0f, y, 0.0f)));
-      registry.addComponent<MeshComponent>(entity, cube, std::vector{material});
-      entities.push_back(entity);
+      for (bool mirrored : {false, true}) {
+        Entity entity = registry.createEntity();
+        const float y = -0.55f + 0.1f * static_cast<float>(entities.size());
+        const Vec3 scale(1.0f, mirrored ? -0.5f : 0.5f, 1.0f);
+        registry.addComponent<TransformComponent>(entity, Transform(Vec3(-2.0f, y, 0.0f), Quat::Identity, scale));
+        registry.addComponent<MeshComponent>(entity, cube, std::vector{material});
+        entities.push_back(entity);
+      }
     }
   }
 

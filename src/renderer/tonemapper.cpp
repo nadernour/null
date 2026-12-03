@@ -23,7 +23,9 @@ Tonemapper::~Tonemapper() = default;
 
 void Tonemapper::record(VkCommandBuffer iCommandBuffer, uint32_t iHdrTextureIndex, bool iEncodeSrgb, bool iApplyCurve) {
   mPipeline->bind(iCommandBuffer);
-  vkCmdSetCullMode(iCommandBuffer, VK_CULL_MODE_NONE); // The fullscreen triangle winds clockwise
+  // The fullscreen triangle winds clockwise, so nothing is culled; the front face is unused, but Vulkan requires it set
+  vkCmdSetCullMode(iCommandBuffer, VK_CULL_MODE_NONE);
+  vkCmdSetFrontFace(iCommandBuffer, VK_FRONT_FACE_COUNTER_CLOCKWISE);
 
   const gpu::TonemapPushConstants constants{
       .hdrTexture = iHdrTextureIndex, .encodeSrgb = iEncodeSrgb ? 1u : 0u, .applyCurve = iApplyCurve ? 1u : 0u};

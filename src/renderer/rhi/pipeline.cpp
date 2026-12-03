@@ -54,7 +54,7 @@ Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
   rasterizationStateCreateInfo.rasterizerDiscardEnable = VK_FALSE;
   rasterizationStateCreateInfo.polygonMode = VK_POLYGON_MODE_FILL;          // Other modes need the fillModeNonSolid feature
   rasterizationStateCreateInfo.cullMode = VK_CULL_MODE_NONE;                // Ignored: dynamic state
-  rasterizationStateCreateInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE; // Right-handed (glTF) winding
+  rasterizationStateCreateInfo.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE; // Ignored: dynamic state
   const bool hasDepthBias = iConfig.depth.biasConstant != 0.0f || iConfig.depth.biasSlope != 0.0f;
   rasterizationStateCreateInfo.depthBiasEnable = hasDepthBias ? VK_TRUE : VK_FALSE;
   rasterizationStateCreateInfo.depthBiasConstantFactor = iConfig.depth.biasConstant;
@@ -106,8 +106,9 @@ Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
   NE_ASSERT(iConfig.layout != VK_NULL_HANDLE, "Pipeline layout must not be VK_NULL_HANDLE");
   mPipelineLayout = iConfig.layout;
 
-  // Cull mode is core dynamic state since Vulkan 1.3
-  std::vector<VkDynamicState> dynamicState = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
+  // Cull mode and front face are core dynamic state since Vulkan 1.3
+  std::vector<VkDynamicState> dynamicState = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE,
+                                              VK_DYNAMIC_STATE_FRONT_FACE};
   VkPipelineDynamicStateCreateInfo dynamicStateCreateInfo{};
   dynamicStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
   dynamicStateCreateInfo.dynamicStateCount = static_cast<uint32_t>(dynamicState.size());

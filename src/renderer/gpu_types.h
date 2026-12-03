@@ -104,9 +104,10 @@ struct InstanceData {
   Mat4 normalMatrix;
   LinearColor color = LinearColor::White;
   uint32_t materialIndex = 0;
+  uint32_t flags = 0; // kInstanceMirrored
 };
 
-constexpr uint32_t kMaterialHasNormalTexture = 1u << 0;
+constexpr uint32_t kInstanceMirrored = 1u << 0;
 
 // glTF metal-roughness, one per material in ResourceManager's material buffer
 struct Material {
@@ -125,6 +126,8 @@ struct Material {
   uint32_t emissiveTexture = 0;
   uint32_t flags = 0; // kMaterialHasNormalTexture
 };
+
+constexpr uint32_t kMaterialHasNormalTexture = 1u << 0;
 
 // Push constants of shaders/scene.slang
 struct ScenePushConstants {
@@ -148,7 +151,7 @@ static_assert(sizeof(DrawInfo) == 16, "DrawInfo size mismatch with Slang layout!
 static_assert(sizeof(Light) == 52, "Light size mismatch with Slang layout!");
 static_assert(sizeof(GlobalUniforms) == 144, "GlobalUniforms size mismatch with Slang layout!");
 static_assert(sizeof(ShadowData) == 312, "ShadowData size mismatch with Slang layout!");
-static_assert(sizeof(InstanceData) == 148, "InstanceData size mismatch with Slang layout!");
+static_assert(sizeof(InstanceData) == 152, "InstanceData size mismatch with Slang layout!");
 static_assert(sizeof(Material) == 72, "Material size mismatch with Slang layout!");
 
 static_assert(std::is_standard_layout_v<ScenePushConstants>, "ScenePushConstants must be standard layout!");

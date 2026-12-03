@@ -61,6 +61,9 @@ struct Mat4 {
     );
   }
 
+  // Of the upper 3x3 (rotation and scale); negative when the matrix mirrors
+  constexpr float determinant3x3() const { return cols[0].xyz().cross(cols[1].xyz()).dot(cols[2].xyz()); }
+
   constexpr Mat4 inversed() const {
     const float m00 = cols[0].x, m01 = cols[0].y, m02 = cols[0].z, m03 = cols[0].w;
     const float m10 = cols[1].x, m11 = cols[1].y, m12 = cols[1].z, m13 = cols[1].w;

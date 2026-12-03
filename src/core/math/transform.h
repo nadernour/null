@@ -38,7 +38,7 @@ struct Transform {
     if (scale.x < math::kSmallNumber || scale.y < math::kSmallNumber || scale.z < math::kSmallNumber) {
       return Transform(position, Quat::Identity, scale);
     }
-    if (axisX.cross(axisY).dot(axisZ) < 0.0f) {
+    if (iMatrix.determinant3x3() < 0.0f) {
       scale.x = -scale.x;
     }
 
