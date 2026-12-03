@@ -17,7 +17,7 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 
 ### Frame
 - **Ownership:** `Application` holds the `Window`, the `Renderer`, and the `Registry`. `Renderer` owns everything on the GPU: the instance, the device, `FrameManager`, `ResourceManager`, `ImGuiManager`, the classes that draw, and the render targets. *Why:* the app never has to keep two GPU objects in agreement (such as the formats pipelines and targets share), and apps built on the engine don't repeat the setup.
-- **No render graph:** `Renderer` alone orders the passes (a pass is one `vkCmdBeginRendering` scope), records every barrier, opens every pass, and hands the classes that draw their per-frame resources; those classes only draw. `Image` builds its barriers from the state it tracks, and barriers recorded together go out in one `vk_utils::pipelineBarrier`. *Why:* the frame is a fixed sequence, and one pass can hold several classes' draws (the tonemap and the UI). Revisit if the frame becomes data-driven (user-defined sensor pipelines), post passes pile up, or profiling calls for async compute.
+- **No render graph:** `Renderer` alone orders the passes (a pass is one `vkCmdBeginRendering` scope), records every barrier, opens every pass, and hands the classes that draw their per-frame resources; those classes only draw. `Image` builds its barriers from the state it tracks, and barriers recorded together go out in one `vk_utils::pipelineBarrier`. *Why:* the frame is a fixed sequence, and one pass can hold several classes' draws (the tonemap and the UI). Revisit if the frame becomes data-driven (user-defined pipelines), post passes pile up, or profiling calls for async compute.
 - **No command encoder:** classes that draw record their binds, push constants (through `gpu::pushConstants`), and draws straight into the command buffer. *Why:* multi-draw indirect keeps a view to a few binds, and an encoder's record of what's bound goes stale whenever ImGui binds its own state. Revisit if recording moves onto several threads.
 - **Per-frame uploads:** each frame in flight has an `UploadAllocator`: 16 MB host-visible blocks filled in order, a new one when one is full (an upload larger than a block gets its own), all reused once that frame's fence signals. *Why:* nothing has to predict a frame's upload size; a prediction that came out short would overflow in Shipping, where asserts are compiled out.
 - **Formats:** scene color `R16G16B16A16_SFLOAT`, for which color attachment, blending, and sampling are mandatory. Depth `D32_SFLOAT` from `Device::findDepthFormat()`, depth-only: nothing uses stencil, and a depth-only image can be sampled through its one view. Swapchain `B8G8R8A8_UNORM`, with the tonemap shader applying the sRGB encode, which a push-constant flag skips if the surface only offers `_SRGB`. *Why UNORM:* ImGui's colors are sRGB values meant to be written as-is; an `_SRGB` swapchain encodes them twice.
@@ -25,7 +25,7 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 - **Names:** `Renderer` runs the frame, classes that draw into a pass are named for what they draw (`SceneRenderer`, `Tonemapper`), and `FrameManager` owns the swapchain and the frames in flight.
 
 ### Shading and units
-- **Tonemapper:** Khronos PBR Neutral, with no exposure inside it. *Why:* it keeps base colors faithful, which camera sensors want.
+- **Tonemapper:** Khronos PBR Neutral, with no exposure inside it. *Why:* it keeps base colors faithful.
 - **Exposure:** from the primary camera's aperture, shutter speed, and ISO (EV100), applied in the scene shader (pre-exposure). *Why:* real cameras expose this way, and exposing before the HDR target keeps fp16 from overflowing.
 - **Units:** directional lights in lux, point and spot lights in candela, emissive and sky in nits (cd/m²). Emissive from formats that give it no unit (glTF) is multiplied by `kUnitlessEmissiveNits` (1000). *Why:* these are KHR_lights_punctual's units, and one constant tunes all unitless emissive; Godot's materials default to the same 1000 nits.
 - **Light direction:** a light shines along its entity's +X, the way a camera looks.
@@ -33,11 +33,11 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 - **Debug views:** each channel view shows what the Khronos Sample Viewer's debug channel shows, without the tonemap curve; the Emissive view divides out `kUnitlessEmissiveNits`. *Why:* each view can be checked against the reference renderer.
 
 ### Materials and meshes
-- **Materials:** a device-local buffer of `gpu::Material`, append-only, written at load; the per-instance `colorTint` covers runtime variation. *Why:* overwriting a slot that a frame in flight reads needs a barrier, and nothing needs runtime edits before Episodes & Resets.
+- **Materials:** a device-local buffer of `gpu::Material`, append-only, written at load; the per-instance `colorTint` covers runtime variation. *Why:* overwriting a slot that a frame in flight reads needs a barrier, and nothing edits materials at runtime yet.
 - **Missing textures** read the white fallback (index 0), and a material flag turns normal mapping on. *Why:* white is neutral for every slot but normals, and it avoids a branch per texture.
 - **Tangents:** glTF's `TANGENT`, or else MikkTSpace's, which the importer generates only for primitives whose material has a normal texture; the shader applies them as `mikktspace.h` prescribes. *Why:* glTF names MikkTSpace, and MikkTSpace bakers write normal maps that invert exactly this.
 - **Missing normals:** the glTF importer generates flat normals and welds the corners that triangles on one flat face share. *Why:* glTF requires flat normals, and the weld keeps them from costing three vertices per triangle.
-- **Alpha, sidedness, and mirroring:** one pipeline per alpha mode (opaque, mask, blend), all built up front, with the cull mode and front face as dynamic state set per batch. A transform with a negative determinant (a mirror) gets a clockwise front face, as glTF requires, and a per-instance flag flips its tangent's `w`. Draws sort opaque, then mask, then blend far to near; then single-sided before double-sided, then unmirrored before mirrored. *Why:* opaque draws fill depth first and keep early depth testing, blending happens in order, sidedness and winding don't multiply the pipelines, one mesh can draw both mirrored and not (a robot's left and right parts) without a second index buffer, and nothing compiles mid-run.
+- **Alpha, sidedness, and mirroring:** one pipeline per alpha mode (opaque, mask, blend), all built up front, with the cull mode and front face as dynamic state set per batch. A transform with a negative determinant (a mirror) gets a clockwise front face, as glTF requires, and a per-instance flag flips its tangent's `w`. Draws sort opaque, then mask, then blend far to near; then single-sided before double-sided, then unmirrored before mirrored. *Why:* opaque draws fill depth first and keep early depth testing, blending happens in order, sidedness and winding don't multiply the pipelines, one mesh can draw both mirrored and not (a car's left and right doors) without a second index buffer, and nothing compiles mid-run.
 
 ### Lighting
 - **Shadows:** the first shadow-casting directional light gets cascaded shadow maps: 4 cascades in one 4096² D32 atlas, snapped to whole texels, drawn with depth clamp, and read with 3 × 3 PCF. *Why:* an atlas needs no array images, and depth clamp keeps casters in front of a cascade's near plane casting.
@@ -85,7 +85,7 @@ An HDR environment map is drawn as the sky and lights the scene; without one, th
 - Everything else looks as it did before.
 
 **Tests:**
-- image, "Equirectangular Pixels Map To REP-103 Directions": the middle of the middle row faces +X, a quarter of the way in from the left +Y, three quarters −Y, the top row +Z, and the bottom row −Z; direction → pixel → direction comes back.
+- image, "Equirectangular Pixels Map To Engine Directions": the middle of the middle row faces +X, a quarter of the way in from the left +Y, three quarters −Y, the top row +Z, and the bottom row −Z; direction → pixel → direction comes back.
 - renderer, "Frames Render With An Environment Map": a map baked from a generated 64 × 32 two-color image, so the test needs no asset. `runForFrames(3)` under validation covers the bake, the cube views, and the sky; then BasicApp's environment goes back.
 
 **Pitfalls:**
@@ -143,7 +143,7 @@ What good visuals still need after Phase 7, most visible first.
 4. **Shadow edges:** blend neighboring cascades over a band at each split, so the softness doesn't jump where they meet, and weight the PCF taps with Castaño's tent filter.
 5. **Specular anti-aliasing:** widen roughness where normals vary within a pixel, as Filament does, so shiny normal-mapped surfaces don't sparkle.
 6. **Spot and point light shadows**, until Ray-Traced Shadows covers every light.
-7. **Auto exposure:** metering the scene as real cameras do, for camera sensors in changing light.
+7. **Auto exposure:** metering the scene as real cameras do, in changing light.
 8. **Double-sided glass:** a closed, double-sided blended mesh draws its back and front faces in index order, so it can blend out of order; draw its back faces first.
 9. **More glTF:** `TEXCOORD_1`, `KHR_texture_transform`, embedded (`data:`) images, the `KHR_materials_*` extensions, and `KHR_lights_punctual`, whose lights shine along glTF −Z, which the axis change makes engine −X: the importer turns them half a turn about their up axis.
 

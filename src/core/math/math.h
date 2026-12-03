@@ -1,6 +1,6 @@
 #pragma once
 
-// Engine coordinate system (ROS REP-103): right-handed, +X forward, +Y left, +Z up.
+// Engine coordinate system: README.
 // Positive rotations are counter-clockwise about the axis (right-hand rule).
 
 #include "core/math/math_utils.h"

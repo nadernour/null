@@ -20,7 +20,7 @@ NE_TEST_CASE("transform", "Transform Pure TRS & Basis Vector Correctness") {
   Transform tRotFirst(Quat::Identity, Vec3(4.0f, 5.0f, 6.0f));
   NE_TEST_ASSERT(tRotFirst.position.equals(Vec3(4.0f, 5.0f, 6.0f)), "Transform(rot, pos, scale) constructor.");
 
-  // Basis vectors in right-handed ROS REP-103 space (+X Forward, +Y Left, +Z Up)
+  // Basis vectors in engine space (right-handed, +X Forward, +Y Left, +Z Up)
   Vec3 fwd = t.getForward();
   Vec3 left = t.getLeft();
   Vec3 up = t.getUp();

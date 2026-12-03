@@ -47,7 +47,7 @@ struct Quat {
     return Quat(iAxis.x * invLen * s, iAxis.y * invLen * s, iAxis.z * invLen * s, math::cos(halfAngle));
   }
 
-  // Roll (X), pitch (Y), yaw (Z) in radians, composed as Rz * Ry * Rx (ROS RPY)
+  // Roll (X), pitch (Y), yaw (Z) in radians, composed as Rz * Ry * Rx (aerospace's yaw-pitch-roll order)
   static inline Quat fromEuler(const Vec3& iEulerRadians) {
     float radX = iEulerRadians.x * 0.5f;
     float radY = iEulerRadians.y * 0.5f;

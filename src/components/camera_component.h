@@ -30,7 +30,7 @@ struct CameraComponent {
   // The aspect ratio (width / height) comes from the render target, not the camera
   Mat4 getProjectionMatrix(float iAspectRatio) const;
 
-  // Into the ROS optical frame (README, Engine Conventions); world scale is ignored
+  // Into camera view space; world scale is ignored
   Mat4 getViewMatrix(const Mat4& iWorldMatrix) const;
 
   Mat4 getViewProjectionMatrix(const Mat4& iWorldMatrix, float iAspectRatio) const {

@@ -1,7 +1,6 @@
 ## Working Rules
 - Testability never shapes a design. Don't add types, seams, or APIs to make code testable; tests adapt to the design (e.g. a headless `Device` for RHI tests).
-- Prefer small vendored or hand-rolled code over large dependencies (e.g. pugixml over urdfdom or assimp).
-- For the README's Open Decisions (physics, formats, connectivity, training interface), present options instead of picking one. Treat training needs (headless runs, parallel environments, determinism) as being as important as live mirroring.
+- Prefer small vendored or hand-rolled code over large dependencies (e.g. cgltf over assimp).
 - Validate shaders with `spirv-val --target-env vulkan1.3 --scalar-block-layout`; without the flag it reports a false "improperly straddling vector" error on `Vertex` (buffer pointers use scalar layout).
 - Redirect `slangc` output to a file rather than piping it into `head`, which can kill it before it writes the `.spv`.
 - Propose a change to this file when a task shows a line to be wrong, or hits something non-obvious that cost time; most tasks need none. Prefer rewording or deleting a line to adding one.

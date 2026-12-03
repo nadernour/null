@@ -21,7 +21,7 @@ NE_TEST_CASE("quat", "Quat Initialization & Identity") {
 }
 
 NE_TEST_CASE("quat", "Quat Angle-Axis & Vector Rotation") {
-  // In right-handed ROS REP-103 space (+X Forward, +Y Left, +Z Up):
+  // In engine space (right-handed, +X Forward, +Y Left, +Z Up):
   // 90 deg rotation around +Z (Up) rotates +X (Forward) into +Y (Left)
   Quat yaw90 = Quat::angleAxis(math::radians(90.0f), Vec3::Up);
   Vec3 rotatedX = yaw90 * Vec3::Forward;
@@ -44,7 +44,7 @@ NE_TEST_CASE("quat", "Quat fromEuler & toEuler Roundtrip") {
   NE_TEST_ASSERT(recoveredEuler.equals(originalEuler, 1e-4f), "Quat fromEuler -> toEuler roundtrip.");
 }
 
-NE_TEST_CASE("quat", "Quat fromEuler Matches ROS Roll-Pitch-Yaw") {
+NE_TEST_CASE("quat", "Quat fromEuler Composes Yaw * Pitch * Roll") {
   const float roll = 30.0f, pitch = 45.0f, yaw = 60.0f;
   Quat q = Quat::fromEuler(math::radians(Vec3(roll, pitch, yaw)));
   Quat expected = Quat::angleAxis(math::radians(yaw), Vec3::Up) * Quat::angleAxis(math::radians(pitch), Vec3::Left) *

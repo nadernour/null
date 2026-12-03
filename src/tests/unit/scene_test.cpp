@@ -186,12 +186,12 @@ NE_TEST_CASE("scene", "Prefab Instantiates Node Tree") {
   triangle.positions = {Vec3(0.0f), Vec3(0.0f, 1.0f, 0.0f), Vec3(0.0f, 0.0f, 1.0f)};
   triangle.indices = {0, 1, 2};
   ModelData data;
-  data.name = "Robot";
+  data.name = "Lamp";
   data.meshes = {MeshData{.submeshes = {triangle}}, MeshData{.submeshes = {triangle, triangle}}};
   data.nodes = {
       ModelNode{.name = "base", .localTransform = Transform(Vec3(1.0f, 0.0f, 0.0f)), .parentIndex = -1, .meshIndex = 0},
       ModelNode{.name = "arm", .localTransform = Transform(Vec3(0.0f, 0.0f, 1.0f)), .parentIndex = 0, .meshIndex = 1},
-      ModelNode{.name = "tool", .localTransform = Transform(Vec3(0.0f, 1.0f, 0.0f)), .parentIndex = 1, .meshIndex = -1},
+      ModelNode{.name = "head", .localTransform = Transform(Vec3(0.0f, 1.0f, 0.0f)), .parentIndex = 1, .meshIndex = -1},
   };
 
   Registry registry;
@@ -202,22 +202,22 @@ NE_TEST_CASE("scene", "Prefab Instantiates Node Tree") {
   TransformSystem::update(registry);
 
   NE_TEST_ASSERT(registry.size() == 8, "Each instance creates a root plus one entity per node.");
-  NE_TEST_ASSERT(registry.getComponent<NameComponent>(first).name == "Robot", "Root is named after the prefab.");
+  NE_TEST_ASSERT(registry.getComponent<NameComponent>(first).name == "Lamp", "Root is named after the prefab.");
 
   const auto& rootChildren = transformOf(registry, first).getChildren();
   NE_TEST_ASSERT(rootChildren.size() == 1, "Root has the single root node as child.");
   Entity base = rootChildren[0];
   Entity arm = transformOf(registry, base).getChildren()[0];
-  Entity tool = transformOf(registry, arm).getChildren()[0];
+  Entity head = transformOf(registry, arm).getChildren()[0];
 
   NE_TEST_ASSERT(registry.getComponent<NameComponent>(base).name == "base", "Node names are carried over.");
-  NE_TEST_ASSERT(registry.getComponent<NameComponent>(tool).name == "tool", "Node names are carried over.");
+  NE_TEST_ASSERT(registry.getComponent<NameComponent>(head).name == "head", "Node names are carried over.");
 
   const MeshComponent& armMesh = registry.getComponent<MeshComponent>(arm);
   NE_TEST_ASSERT(armMesh.mesh->getSubmeshes().size() == 2, "Arm draws one mesh with both submeshes.");
   NE_TEST_ASSERT(armMesh.materials.size() == 2, "Arm has one material per submesh.");
-  NE_TEST_ASSERT(!registry.hasComponent<MeshComponent>(tool), "A node without geometry has no MeshComponent.");
-  NE_TEST_ASSERT(worldPosition(registry, tool).equals(Vec3(11.0f, 1.0f, 1.0f)), "Node world position composes the whole chain.");
+  NE_TEST_ASSERT(!registry.hasComponent<MeshComponent>(head), "A node without geometry has no MeshComponent.");
+  NE_TEST_ASSERT(worldPosition(registry, head).equals(Vec3(11.0f, 1.0f, 1.0f)), "Node world position composes the whole chain.");
 
   Entity secondArm = transformOf(registry, transformOf(registry, second).getChildren()[0]).getChildren()[0];
   NE_TEST_ASSERT(registry.getComponent<MeshComponent>(secondArm).mesh == armMesh.mesh, "Instances share the same GPU mesh.");

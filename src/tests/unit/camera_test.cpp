@@ -70,7 +70,7 @@ NE_TEST_CASE("camera", "CameraComponent View and View-Projection Matrix Calculat
   Vec4 eyeInView = view * Vec4(pose.position, 1.0f);
   NE_TEST_ASSERT(eyeInView.equals(Vec4(0.0f, 0.0f, 0.0f, 1.0f), 1e-4f), "Camera position must map to view-space origin.");
 
-  // Null Engine world axes (+X Forward, +Y Left, +Z Up) map to the optical frame (+X Right, +Y Down, +Z Forward)
+  // Null Engine world axes (+X Forward, +Y Left, +Z Up) map to camera view space (+X Right, +Y Down, +Z Forward)
   NE_TEST_ASSERT((view * Vec4(pose.getLeft(), 0.0f)).equals(Vec4(-1.0f, 0.0f, 0.0f, 0.0f), 1e-4f),
                  "Camera Left (+Y) must map to View -X.");
   NE_TEST_ASSERT((view * Vec4(pose.getUp(), 0.0f)).equals(Vec4(0.0f, -1.0f, 0.0f, 0.0f), 1e-4f),
