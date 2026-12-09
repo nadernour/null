@@ -44,6 +44,8 @@ public:
     VkFormat colorAttachmentFormat = VK_FORMAT_UNDEFINED; // Undefined for a depth-only pass
     Depth depth{};
     BlendMode blendMode = BlendMode::Disabled;
+    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT; // The pass's attachments' sample count, which Vulkan requires
+    bool alphaToCoverage = false; // The first color output's alpha decides how many of a pixel's samples a fragment covers
   };
 
   static VkPipelineLayout createPipelineLayout(VkDevice iDevice, const std::vector<VkDescriptorSetLayout>& iDescriptorSetLayouts,

@@ -64,9 +64,8 @@ struct TextureSlot {
   TextureSampler sampler{};
 };
 
-// Nits for a unitless emissive of 1, in every format that has no unit; 1000 is Godot's default. One value for all of
-// them, so the Emissive debug view, which divides it back out, shows each format's emissive as authored.
-// shaders/scene.slang mirrors it.
+// Nits for a unitless emissive of 1, in every format that has no unit. One value for all of them, so the Emissive
+// debug view, which divides it back out, shows each format's emissive as authored. shaders/scene.slang mirrors it.
 constexpr float kUnitlessEmissiveNits = 1000.0f;
 
 // A material's values other than its name and textures, shared by MaterialData and ModelMaterial. glTF

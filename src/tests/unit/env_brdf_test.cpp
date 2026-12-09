@@ -40,7 +40,7 @@ float texelCenter(uint32_t iIndex) { return (static_cast<float>(iIndex) + 0.5f) 
 NE_TEST_CASE("env_brdf", "The Roughest Row Matches The Closed Form") {
   // At roughness 1, D is 1 / pi and the visibility 0.5 / (NdotL + NdotV), so A + B is the integral of
   // NdotL / (NdotL + NdotV) over NdotL in [0, 1]: 1 - NdotV ln((1 + NdotV) / NdotV). The row sits at roughness 0.992,
-  // within 0.004 of it at these columns; UE4's Schlick-Smith visibility misses it by 0.2 at the first.
+  // within 0.004 of it at these columns; the Schlick-Smith visibility with k = alpha / 2 misses it by 0.2 at the first.
   const uint32_t y = table().height - 1;
   for (const uint32_t x : {6u, 32u}) {
     const float NdotV = texelCenter(x);

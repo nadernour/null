@@ -9,6 +9,7 @@ namespace ne {
 
 class Device;
 class FrameManager;
+class FullscreenDraw;
 class Image;
 class ImGuiManager;
 class Instance;
@@ -17,7 +18,6 @@ class ResourceManager;
 class SceneRenderer;
 struct SceneView;
 struct ShadowCascades;
-class Tonemapper;
 class Window;
 
 namespace gpu {
@@ -29,7 +29,13 @@ enum class DebugView : uint32_t;
 // draws (the tonemap and the UI). The frame is a fixed sequence of passes, so there's no render graph.
 class Renderer {
 public:
-  Renderer(Window* iWindow, const std::string& iAppName);
+  struct Config {
+    std::string appName; // Required
+    // MSAA samples per pixel of the scene targets; 1 turns MSAA off. A count the device lacks falls back to the next lower one.
+    uint32_t msaaSamples = 4;
+  };
+
+  Renderer(Window* iWindow, const Config& iConfig);
   ~Renderer();
 
   Renderer(const Renderer&) = delete;
@@ -46,12 +52,16 @@ public:
   void setDebugView(gpu::DebugView iDebugView) { mDebugView = iDebugView; }
   gpu::DebugView getDebugView() const { return mDebugView; }
 
+  // What Config::msaaSamples became on this device
+  VkSampleCountFlagBits getMsaaSamples() const { return mMsaaSamples; }
+
 private:
   static constexpr VkFormat kSceneColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
   void createTargets(VkExtent2D iExtent);
   void recordShadowPass(VkCommandBuffer iCommandBuffer, const ShadowCascades& iCascades);
   void recordScenePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExtent, const SceneView* iCameraView);
+  void recordResolvePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExtent);
   void recordSwapchainPass(VkCommandBuffer iCommandBuffer, VkExtent2D iExtent);
 
   Window* mWindow = nullptr;
@@ -62,15 +72,20 @@ private:
   std::unique_ptr<ImGuiManager> mImGuiManager;
 
   std::unique_ptr<SceneRenderer> mSceneRenderer;
-  std::unique_ptr<Tonemapper> mTonemapper;
+  std::unique_ptr<FullscreenDraw> mMsaaResolve; // Null without MSAA
+  std::unique_ptr<FullscreenDraw> mTonemap;
   VkFormat mDepthFormat = VK_FORMAT_UNDEFINED;
+  VkSampleCountFlagBits mMsaaSamples = VK_SAMPLE_COUNT_1_BIT; // The scene color and depth's
   bool mEncodeSrgb = true; // False when the swapchain format encodes sRGB itself
   gpu::DebugView mDebugView{}; // Lit
 
-  // Swapchain-sized; both frames in flight share them
-  std::unique_ptr<Image> mSceneColor;
-  std::unique_ptr<Image> mSceneDepth;
-  uint32_t mSceneColorTextureIndex = 0; // Bindless slot, registered once and kept across resizes
+  // Swapchain-sized; both frames in flight share them. The scene pass draws into the multisampled color with MSAA, which
+  // the resolve pass averages into the scene color; without MSAA it draws into the scene color. The tonemap reads that.
+  std::unique_ptr<Image> mSceneColorImage;
+  std::unique_ptr<Image> mSceneColorMsaaImage; // Null without MSAA
+  std::unique_ptr<Image> mSceneDepthImage;
+  uint32_t mSceneColorTextureIndex = 0;     // Bindless slot, registered once and kept across resizes
+  uint32_t mSceneColorMsaaTextureIndex = 0; // The same, with MSAA
 
   // One tile per cascade (ShadowCascades::getTile); both frames in flight share it
   std::unique_ptr<Image> mShadowAtlas;

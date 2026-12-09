@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/assert.h"
 #include "core/math/color.h"
 #include "core/math/mat4.h"
 #include "core/math/vec2.h"
@@ -17,11 +18,9 @@ constexpr uint32_t kPushConstantsSize = 128;
 constexpr VkShaderStageFlags kPushConstantStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
 // vkCmdPushConstants must name every stage of the shared range, so every push goes through here
-template <typename T>
-void pushConstants(VkCommandBuffer iCommandBuffer, VkPipelineLayout iLayout, const T& iConstants) {
-  static_assert(sizeof(T) <= kPushConstantsSize, "Push constants must fit in the shared range");
-  static_assert(std::is_trivially_copyable_v<T>, "Push constants must be trivially copyable, since Vulkan copies their bytes");
-  vkCmdPushConstants(iCommandBuffer, iLayout, kPushConstantStages, 0, sizeof(T), &iConstants);
+inline void pushConstants(VkCommandBuffer iCommandBuffer, VkPipelineLayout iLayout, const void* iData, uint32_t iSize) {
+  NE_ASSERT(iData && iSize > 0 && iSize <= kPushConstantsSize, "Push constants must fit in the shared range");
+  vkCmdPushConstants(iCommandBuffer, iLayout, kPushConstantStages, 0, iSize, iData);
 }
 
 // What the scene shader writes. The channel views show what the Khronos glTF Sample Viewer's debug channels do, without
@@ -144,8 +143,16 @@ struct TonemapPushConstants {
   uint32_t applyCurve = 0; // 0 in debug views, so their values reach the screen unchanged
 };
 
+// Push constants of shaders/msaa_resolve.slang
+struct ResolvePushConstants {
+  uint32_t msaaTexture = 0; // Bindless index of the multisampled scene color
+  uint32_t sampleCount = 0;
+  uint32_t weighted = 0; // 0 averages the samples plainly, for the views TonemapPushConstants::applyCurve leaves uncurved
+};
+
 static_assert(sizeof(ScenePushConstants) == 32, "ScenePushConstants size mismatch!");
 static_assert(sizeof(TonemapPushConstants) == 12, "TonemapPushConstants size mismatch with Slang layout!");
+static_assert(sizeof(ResolvePushConstants) == 12, "ResolvePushConstants size mismatch with Slang layout!");
 static_assert(sizeof(Vertex) == 64, "Vertex size mismatch with Slang layout!");
 static_assert(sizeof(DrawInfo) == 16, "DrawInfo size mismatch with Slang layout!");
 static_assert(sizeof(Light) == 52, "Light size mismatch with Slang layout!");
@@ -156,6 +163,7 @@ static_assert(sizeof(Material) == 72, "Material size mismatch with Slang layout!
 
 static_assert(std::is_standard_layout_v<ScenePushConstants>, "ScenePushConstants must be standard layout!");
 static_assert(std::is_standard_layout_v<TonemapPushConstants>, "TonemapPushConstants must be standard layout!");
+static_assert(std::is_standard_layout_v<ResolvePushConstants>, "ResolvePushConstants must be standard layout!");
 static_assert(std::is_standard_layout_v<Vertex>, "Vertex must be standard layout!");
 static_assert(std::is_standard_layout_v<DrawInfo>, "DrawInfo must be standard layout!");
 static_assert(std::is_standard_layout_v<Light>, "Light must be standard layout!");

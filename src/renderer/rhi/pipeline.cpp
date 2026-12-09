@@ -64,11 +64,11 @@ Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
 
   VkPipelineMultisampleStateCreateInfo multisampleStateCreateInfo{};
   multisampleStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-  multisampleStateCreateInfo.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+  multisampleStateCreateInfo.rasterizationSamples = iConfig.samples;
   multisampleStateCreateInfo.sampleShadingEnable = VK_FALSE;
   multisampleStateCreateInfo.minSampleShading = 0.0f;
   multisampleStateCreateInfo.pSampleMask = nullptr;
-  multisampleStateCreateInfo.alphaToCoverageEnable = VK_FALSE;
+  multisampleStateCreateInfo.alphaToCoverageEnable = iConfig.alphaToCoverage ? VK_TRUE : VK_FALSE;
   multisampleStateCreateInfo.alphaToOneEnable = VK_FALSE;
 
   VkPipelineDepthStencilStateCreateInfo depthStencilStateCreateInfo{};

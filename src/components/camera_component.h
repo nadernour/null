@@ -20,7 +20,7 @@ struct CameraComponent {
   float shutterSpeed{1.0f / 125.0f}; // Seconds
   float iso{100.0f};
 
-  // In stops at ISO 100: each step up halves the light let in (Lagarde & de Rousiers, "Moving Frostbite to PBR")
+  // In stops at ISO 100: each step up halves the light let in (Lagarde & de Rousiers 2014)
   float getEv100() const { return math::log2(aperture * aperture / shutterSpeed * 100.0f / iso); }
 
   // Scales luminance (nits) so that 1.2 x 2^EV100, which just fills the sensor, becomes 1.0. Computes 2^EV100 directly,

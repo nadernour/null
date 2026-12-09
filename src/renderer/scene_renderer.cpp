@@ -59,7 +59,8 @@ constexpr bool castsShadows(AlphaMode iAlphaMode) { return iAlphaMode != AlphaMo
 
 } // namespace
 
-SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, VkFormat iColorFormat, VkFormat iDepthFormat) {
+SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, VkFormat iColorFormat, VkFormat iDepthFormat,
+                             VkSampleCountFlagBits iSamples) {
   NE_ASSERT(iDevice && iResourceManager);
   mGeometryAllocator = iResourceManager->getGeometryAllocator();
   mMaterialBufferAddress = iResourceManager->getMaterialBufferAddress();
@@ -68,17 +69,23 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
       {.filter = TextureFilter::Linear, .wrapU = TextureWrap::Clamp, .wrapV = TextureWrap::Clamp});
   mEnvBrdfTexture = gpu::packTexture(iResourceManager->createTexture(buildBrdfTable(), "EnvBrdf_Table"), envBrdfSampler);
 
-  // Only Mask discards, so the others keep early depth testing; Blend tests depth without writing it
+  // Only Mask discards, so the others keep early depth testing; Blend tests depth without writing it. Mask turns alpha
+  // into coverage only with MSAA: at 1 sample, Vulkan leaves how alpha becomes coverage to the driver.
+  const bool msaa = iSamples != VK_SAMPLE_COUNT_1_BIT;
   for (size_t i = 0; i < mPipelines.size(); ++i) {
     const AlphaMode alphaMode = static_cast<AlphaMode>(i);
+    const bool isMasked = alphaMode == AlphaMode::Mask;
     const bool isBlended = alphaMode == AlphaMode::Blend;
+    const char* fragmentEntry = !isMasked ? "fragMain" : msaa ? "fragMainMaskedAlphaToCoverage" : "fragMainMasked";
     const Pipeline::Config config{
-        .shader = {.name = vk_utils::kSceneShader, .fragmentEntry = alphaMode == AlphaMode::Mask ? "fragMainMasked" : "fragMain"},
+        .shader = {.name = vk_utils::kSceneShader, .fragmentEntry = fragmentEntry},
         .debugName = std::format("Scene_{}", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .colorAttachmentFormat = iColorFormat,
         .depth = {.format = iDepthFormat, .mode = isBlended ? Pipeline::DepthMode::ReadOnly : Pipeline::DepthMode::ReadWrite},
         .blendMode = isBlended ? Pipeline::BlendMode::Alpha : Pipeline::BlendMode::Disabled,
+        .samples = iSamples,
+        .alphaToCoverage = isMasked && msaa,
     };
     mPipelines[i] = std::make_unique<Pipeline>(iDevice->getDevice(), config);
   }
@@ -289,7 +296,7 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
         .instances = mInstances,
         .materials = mMaterialBufferAddress,
     };
-    gpu::pushConstants(iCommandBuffer, pipeline.getPipelineLayout(), constants);
+    gpu::pushConstants(iCommandBuffer, pipeline.getPipelineLayout(), &constants, sizeof(constants));
 
     vkCmdDrawIndexedIndirect(iCommandBuffer, mIndirectCommands.buffer,
                              mIndirectCommands.offset + batch.firstDraw * sizeof(VkDrawIndexedIndirectCommand), batch.drawCount,

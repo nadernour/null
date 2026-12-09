@@ -16,6 +16,6 @@
 - Exceptions are compiled out (`-fno-exceptions`, `_HAS_EXCEPTIONS=0`): no `try` / `throw`; use the `std::error_code` overloads of `std::filesystem`.
 - Format only the lines you change (`git clang-format`): 12 files in `src/` don't match `.clang-format`, and reformatting them buries the real diff.
 - Settings with defaults go in designated-initializer `Config` structs, and the objects a class uses (such as `Device`) are constructor parameters, as in `Buffer(Device*, const Config&)`; allocations log with `NE_VERBOSE`; every struct shared with Slang lives in `src/renderer/gpu_types.h` with its size `static_assert`ed. Constants are `kPascalCase`; namespaces are lowercase (`math`, `image_utils`).
-- Port a known algorithm from a published source (a paper's listing, a reference implementation such as Filament) and name it in a comment; don't write it from memory.
+- Port a known algorithm from a published source (a paper's listing, a reference implementation) and name it in a comment; don't write it from memory.
 - `rendering_plan.md`'s Decisions record the current design and why. Revisit one when a better option comes up, and update the file when it changes.
 - Comments say what the code can't: units, invariants, spec requirements, a non-obvious order, workarounds. One line by default, at most three on a declaration; don't restate the name or narrate the next line. Say each fact once, where it's declared: code that uses it, and Slang copies of C++ types (`// Mirrors gpu::Light`), don't repeat it.

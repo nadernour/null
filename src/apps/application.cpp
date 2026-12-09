@@ -18,7 +18,7 @@ Application::Application(const std::string& iAppName, uint32_t iWidth, uint32_t 
   // Before the renderer: ImGui's GLFW backend chains to the input callbacks installed here
   Input::init(mWindow.get());
 
-  mRenderer = std::make_unique<Renderer>(mWindow.get(), mAppName);
+  mRenderer = std::make_unique<Renderer>(mWindow.get(), Renderer::Config{.appName = mAppName});
 
   mRegistry = std::make_unique<Registry>();
 

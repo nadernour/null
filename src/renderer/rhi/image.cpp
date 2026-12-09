@@ -22,7 +22,7 @@ Image::Image(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConfig
   imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
   imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
   imageInfo.usage = mConfig.usage;
-  imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+  imageInfo.samples = mConfig.samples;
   imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 
   const MemoryAllocator::ImageAllocation allocation = mDevice->getMemoryAllocator()->createImage(imageInfo, mConfig.debugName);
@@ -54,9 +54,9 @@ Image::Image(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConfig
     vk_utils::setDebugObjectName(mDevice->getDevice(), mImageView, mConfig.debugName + "_View");
   }
 
-  NE_VERBOSE("Allocated Image{}: Extent {}x{} | Format: {}",
+  NE_VERBOSE("Allocated Image{}: Extent {}x{} | Format: {} | Samples: {}",
              mConfig.debugName.empty() ? "" : std::format(" '{}'", mConfig.debugName), mConfig.width, mConfig.height,
-             string_VkFormat(mConfig.format));
+             string_VkFormat(mConfig.format), static_cast<uint32_t>(mConfig.samples));
 }
 
 Image::~Image() {

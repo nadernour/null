@@ -49,7 +49,7 @@ float visibility(float iNoV, float iNoL, float iA) {
 
 float saturate(float iValue) { return math::clamp(iValue, 0.0f, 1.0f); }
 
-// Filament's DFV, under its names: (A, B) for one view angle and GGX alpha, from iNumSamples GGX importance samples
+// DFV from the source above, under its names: (A, B) for one view angle and GGX alpha, from iNumSamples GGX importance samples
 Vec2 dfv(float iNoV, float iLinearRoughness, uint32_t iNumSamples) {
   const float NoV = iNoV;
   const float linearRoughness = iLinearRoughness;

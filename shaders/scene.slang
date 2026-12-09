@@ -360,6 +360,21 @@ float4 fragMainMasked(VSOutput vertIn, bool isFrontFace : SV_IsFrontFace) : SV_T
   return shade(material, base, vertIn, isFrontFace);
 }
 
+// Mask materials with MSAA. The pipeline turns the output alpha into coverage (alpha to coverage), so every view outputs
+// the sharpened alpha below, whatever shade() returns.
+[shader("fragment")]
+float4 fragMainMaskedAlphaToCoverage(VSOutput vertIn, bool isFrontFace : SV_IsFrontFace) : SV_TARGET {
+  Material material = pc.materials[vertIn.materialIndex];
+  float4 base = baseColor(material, vertIn);
+  // alpha sharpened into a ramp one pixel wide around the cutoff. Only fragments that cover no
+  // sample are discarded.
+  float coverage = (base.a - material.alphaCutoff) / max(fwidth(base.a), 1e-3) + 0.5;
+  if (coverage <= 0.0) {
+    discard;
+  }
+  return float4(shade(material, base, vertIn, isFrontFace).rgb, coverage);
+}
+
 // Masked casters in the shadow pass: only the alpha test
 [shader("fragment")]
 void fragShadowMasked(VSOutput vertIn) {

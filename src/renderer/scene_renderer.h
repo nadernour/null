@@ -40,7 +40,9 @@ public:
     Mat4 world;
   };
 
-  SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, VkFormat iColorFormat, VkFormat iDepthFormat);
+  // The formats and sample count are the color views' targets'; shadow views draw into a single-sample depth image
+  SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, VkFormat iColorFormat, VkFormat iDepthFormat,
+                VkSampleCountFlagBits iSamples);
   ~SceneRenderer();
 
   SceneRenderer(const SceneRenderer&) = delete;

@@ -29,8 +29,15 @@ NE_TEST_CASE("renderer", "Frames Render Through Scene, Tonemap, And UI") {
   NE_TEST_ASSERT(!ioContext.app->getWindow()->shouldClose(), "The window stayed open, so all three frames ran.");
 }
 
+// Vulkan guarantees 4 samples for the scene targets, so the default request never falls back; every other test renders
+// through the multisampled targets and the resolve
+NE_TEST_CASE("renderer", "The Scene Renders With 4x MSAA By Default") {
+  NE_TEST_ASSERT(ioContext.app->getRenderer()->getMsaaSamples() == VK_SAMPLE_COUNT_4_BIT,
+                 "The renderer kept the 4 samples requested.");
+}
+
 // A tiling window manager may ignore the resize; under CI's Xvfb it happens
-NE_TEST_CASE("renderer", "A Resize Keeps The HDR Target's Bindless Slot") {
+NE_TEST_CASE("renderer", "A Resize Keeps The Scene Targets' Bindless Slots") {
   const BindlessManager& bindless = *ioContext.app->getResourceManager()->getBindlessManager();
   const uint32_t registeredBefore = bindless.getRegisteredSampledImageCount();
   Window& window = *ioContext.app->getWindow();
@@ -43,7 +50,7 @@ NE_TEST_CASE("renderer", "A Resize Keeps The HDR Target's Bindless Slot") {
   ioContext.app->runForFrames(3);
 
   NE_TEST_ASSERT(bindless.getRegisteredSampledImageCount() == registeredBefore,
-                 "Resizing reuses the HDR target's bindless slot instead of taking a new one.");
+                 "Resizing reuses the scene color's and the multisampled color's bindless slots instead of taking new ones.");
 }
 
 // More instance data than one upload block holds: it gets a block of its own, and the indirect commands after it start
@@ -160,8 +167,8 @@ NE_TEST_CASE("renderer", "Frames Render Without Lights Or An Environment") {
   NE_TEST_ASSERT(!ioContext.app->getWindow()->shouldClose(), "The window stayed open, so all three frames ran.");
 }
 
-// One frame in each debug view, so every branch of the scene shader's view switch and both tonemap paths run under
-// validation; the Cascades view reads the shadows of BasicApp's sun
+// One frame in each debug view, so every branch of the scene shader's view switch and both tonemap and resolve paths run
+// under validation; the Cascades view reads the shadows of BasicApp's sun
 NE_TEST_CASE("renderer", "Frames Render Every Debug View") {
   Renderer& renderer = *ioContext.app->getRenderer();
   const gpu::DebugView before = renderer.getDebugView();

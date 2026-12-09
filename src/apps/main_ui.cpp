@@ -182,6 +182,12 @@ void MainUI::drawDiagnostics(BasicApp& iApp) {
     ImGui::Text("Rendering");
     ImGui::Separator();
     Renderer& renderer = *iApp.getRenderer();
+    const uint32_t msaaSamples = static_cast<uint32_t>(renderer.getMsaaSamples());
+    if (msaaSamples > 1) {
+      ImGui::Text("MSAA: %ux", msaaSamples);
+    } else {
+      ImGui::Text("MSAA: Off");
+    }
     int debugView = static_cast<int>(renderer.getDebugView());
     const auto nameOf = [](void*, int iIndex) { return debugViewName(static_cast<gpu::DebugView>(iIndex)); };
     if (ImGui::Combo("Debug View", &debugView, nameOf, nullptr, static_cast<int>(gpu::DebugView::Count))) {

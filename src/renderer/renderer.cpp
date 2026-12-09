@@ -5,6 +5,7 @@
 #include "core/ecs.h"
 #include "core/logger.h"
 #include "platform/window.h"
+#include "renderer/fullscreen_draw.h"
 #include "renderer/gpu_types.h"
 #include "renderer/imgui_manager.h"
 #include "renderer/resource_manager.h"
@@ -16,11 +17,11 @@
 #include "renderer/rhi/utils.h"
 #include "renderer/scene_renderer.h"
 #include "renderer/shadow_cascades.h"
-#include "renderer/tonemapper.h"
 
 #include <vulkan/utility/vk_format_utils.h>
 
 #include <array>
+#include <bit>
 #include <optional>
 
 namespace ne {
@@ -72,13 +73,31 @@ SceneView makeCameraView(const PrimaryCamera& iPrimary, float iAspectRatio, gpu:
   };
 }
 
+// The most samples, up to iRequested, that the scene targets support: a color and a depth attachment, and a color image
+// the resolve samples. Vulkan guarantees 1 and 4 for all three.
+VkSampleCountFlagBits findMsaaSamples(const VkPhysicalDeviceLimits& iLimits, uint32_t iRequested) {
+  NE_ASSERT(std::has_single_bit(iRequested), "MSAA samples must be a power of 2, not {}", iRequested);
+  const VkSampleCountFlags supported =
+      iLimits.framebufferColorSampleCounts & iLimits.framebufferDepthSampleCounts & iLimits.sampledImageColorSampleCounts;
+  uint32_t samples = iRequested;
+  while (samples > 1 && (supported & samples) == 0) {
+    samples >>= 1;
+  }
+  return static_cast<VkSampleCountFlagBits>(samples);
+}
+
+// The Cascades view is the lit image tinted, so it keeps the curve; the channel views show their values as they are
+bool appliesToneCurve(gpu::DebugView iDebugView) {
+  return iDebugView == gpu::DebugView::Lit || iDebugView == gpu::DebugView::Cascades;
+}
+
 } // namespace
 
-Renderer::Renderer(Window* iWindow, const std::string& iAppName) : mWindow(iWindow) {
+Renderer::Renderer(Window* iWindow, const Config& iConfig) : mWindow(iWindow) {
   NE_ASSERT(mWindow);
 
   Instance::Config instanceConfig{
-      .appName = iAppName,
+      .appName = iConfig.appName,
       .requiredExtensions = mWindow->getRequiredInstanceExtensions(),
   };
   mInstance = std::make_unique<Instance>(instanceConfig);
@@ -96,16 +115,34 @@ Renderer::Renderer(Window* iWindow, const std::string& iAppName) : mWindow(iWind
 
   mImGuiManager = std::make_unique<ImGuiManager>(mWindow, mInstance.get(), mDevice.get(), mFrameManager.get());
 
-  // SceneRenderer's pipelines draw into the scene targets, so they share these formats
+  mMsaaSamples = findMsaaSamples(mDevice->getPhysicalDeviceProperties().limits, iConfig.msaaSamples);
+  if (static_cast<uint32_t>(mMsaaSamples) != iConfig.msaaSamples) {
+    NE_WARN("Renderer: {} MSAA samples unsupported; using {}", iConfig.msaaSamples, static_cast<uint32_t>(mMsaaSamples));
+  }
+
+  // SceneRenderer's pipelines draw into the scene targets, so they share these formats and sample count
   mDepthFormat = mDevice->findDepthFormat();
-  mSceneRenderer = std::make_unique<SceneRenderer>(mDevice.get(), mResourceManager.get(), kSceneColorFormat, mDepthFormat);
+  mSceneRenderer =
+      std::make_unique<SceneRenderer>(mDevice.get(), mResourceManager.get(), kSceneColorFormat, mDepthFormat, mMsaaSamples);
+  const VkPipelineLayout pipelineLayout = mResourceManager->getPipelineLayout();
+  if (mMsaaSamples != VK_SAMPLE_COUNT_1_BIT) {
+    mMsaaResolve = std::make_unique<FullscreenDraw>(
+        mDevice.get(), pipelineLayout,
+        FullscreenDraw::Config{.shader = "msaa_resolve", .debugName = "MsaaResolve", .colorFormat = kSceneColorFormat});
+  }
 
   const VkFormat swapchainFormat = mFrameManager->getColorFormat();
-  mTonemapper = std::make_unique<Tonemapper>(mDevice.get(), mResourceManager->getPipelineLayout(), swapchainFormat);
+  mTonemap = std::make_unique<FullscreenDraw>(
+      mDevice.get(), pipelineLayout,
+      FullscreenDraw::Config{.shader = "tonemap", .debugName = "Tonemap", .colorFormat = swapchainFormat});
   mEncodeSrgb = !vkuFormatIsSRGB(swapchainFormat);
 
   createTargets(mFrameManager->getExtent());
-  mSceneColorTextureIndex = mResourceManager->getBindlessManager()->registerSampledImage(mSceneColor->getImageView());
+  BindlessManager& bindless = *mResourceManager->getBindlessManager();
+  mSceneColorTextureIndex = bindless.registerSampledImage(mSceneColorImage->getImageView());
+  if (mSceneColorMsaaImage) {
+    mSceneColorMsaaTextureIndex = bindless.registerSampledImage(mSceneColorMsaaImage->getImageView());
+  }
 
   // The shadow pipelines draw into it too, so it takes the depth format; its size is fixed, so its slot is written once
   Image::Config shadowAtlasConfig{
@@ -122,9 +159,11 @@ Renderer::Renderer(Window* iWindow, const std::string& iAppName) : mWindow(iWind
 Renderer::~Renderer() {
   // Reverse order of creation
   mShadowAtlas.reset();
-  mSceneDepth.reset();
-  mSceneColor.reset();
-  mTonemapper.reset();
+  mSceneDepthImage.reset();
+  mSceneColorMsaaImage.reset();
+  mSceneColorImage.reset();
+  mTonemap.reset();
+  mMsaaResolve.reset();
   mSceneRenderer.reset();
   mImGuiManager.reset();
   mResourceManager.reset();
@@ -142,10 +181,14 @@ void Renderer::render(Registry& ioRegistry) {
 
   // Checked before beginFrame, so the wait for idle never happens while a frame is recording
   const VkExtent2D extent = mFrameManager->getExtent();
-  if (extent.width != mSceneColor->getConfig().width || extent.height != mSceneColor->getConfig().height) {
-    mDevice->waitIdle(); // No submitted frame may still read the HDR image's slot
+  if (extent.width != mSceneColorImage->getConfig().width || extent.height != mSceneColorImage->getConfig().height) {
+    mDevice->waitIdle(); // No submitted frame may still read the slots of the images replaced here
     createTargets(extent);
-    mResourceManager->getBindlessManager()->updateSampledImage(mSceneColorTextureIndex, mSceneColor->getImageView());
+    BindlessManager& bindless = *mResourceManager->getBindlessManager();
+    bindless.updateSampledImage(mSceneColorTextureIndex, mSceneColorImage->getImageView());
+    if (mSceneColorMsaaImage) {
+      bindless.updateSampledImage(mSceneColorMsaaTextureIndex, mSceneColorMsaaImage->getImageView());
+    }
     NE_VERBOSE("Renderer: Scene targets resized to {}x{}", extent.width, extent.height);
   }
 
@@ -182,6 +225,9 @@ void Renderer::render(Registry& ioRegistry) {
   }
 
   recordScenePass(commandBuffer, extent, cameraView ? &*cameraView : nullptr);
+  if (mSceneColorMsaaImage) {
+    recordResolvePass(commandBuffer, extent);
+  }
   recordSwapchainPass(commandBuffer, extent);
 
   mFrameManager->endFrame();
@@ -219,13 +265,15 @@ void Renderer::recordShadowPass(VkCommandBuffer iCommandBuffer, const ShadowCasc
 }
 
 void Renderer::recordScenePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExtent, const SceneView* iCameraView) {
+  Image& colorImage = mSceneColorMsaaImage ? *mSceneColorMsaaImage : *mSceneColorImage;
+
   // The shadow atlas, when this frame drew it, turns readable in the same batch
   std::array<VkImageMemoryBarrier2, 3> barriers{};
   size_t barrierCount = 0;
-  barriers[barrierCount++] = mSceneColor->transitionBarrier(
+  barriers[barrierCount++] = colorImage.transitionBarrier(
       VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
       VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT);
-  barriers[barrierCount++] = mSceneDepth->transitionBarrier(
+  barriers[barrierCount++] = mSceneDepthImage->transitionBarrier(
       VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
       VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
       VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT);
@@ -237,7 +285,7 @@ void Renderer::recordScenePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExten
 
   VkRenderingAttachmentInfo colorAttachmentInfo{};
   colorAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-  colorAttachmentInfo.imageView = mSceneColor->getImageView();
+  colorAttachmentInfo.imageView = colorImage.getImageView();
   colorAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
   colorAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
   colorAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -245,7 +293,7 @@ void Renderer::recordScenePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExten
 
   VkRenderingAttachmentInfo depthAttachmentInfo{};
   depthAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-  depthAttachmentInfo.imageView = mSceneDepth->getImageView();
+  depthAttachmentInfo.imageView = mSceneDepthImage->getImageView();
   depthAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
   depthAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
   depthAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -267,6 +315,43 @@ void Renderer::recordScenePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExten
   vkCmdEndRendering(iCommandBuffer);
 }
 
+void Renderer::recordResolvePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExtent) {
+  const std::array barriers{
+      mSceneColorMsaaImage->transitionBarrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT),
+      mSceneColorImage->transitionBarrier(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                                     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT),
+  };
+  vk_utils::pipelineBarrier(iCommandBuffer, barriers);
+
+  // The resolve writes every pixel, so the old contents are discarded
+  VkRenderingAttachmentInfo colorAttachmentInfo{};
+  colorAttachmentInfo.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+  colorAttachmentInfo.imageView = mSceneColorImage->getImageView();
+  colorAttachmentInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+  colorAttachmentInfo.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+  colorAttachmentInfo.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+  VkRenderingInfo renderingInfo{};
+  renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+  renderingInfo.renderArea = {.offset = {0, 0}, .extent = iExtent};
+  renderingInfo.layerCount = 1;
+  renderingInfo.colorAttachmentCount = 1;
+  renderingInfo.pColorAttachments = &colorAttachmentInfo;
+
+  vkCmdBeginRendering(iCommandBuffer, &renderingInfo);
+  setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
+  const gpu::ResolvePushConstants constants{
+      .msaaTexture = mSceneColorMsaaTextureIndex,
+      .sampleCount = static_cast<uint32_t>(mMsaaSamples),
+      // The weights stand in for the tone curve, so the views without it average plainly
+      .weighted = appliesToneCurve(mDebugView) ? 1u : 0u,
+  };
+  mMsaaResolve->record(iCommandBuffer, &constants, sizeof(constants));
+  vkCmdEndRendering(iCommandBuffer);
+}
+
 void Renderer::recordSwapchainPass(VkCommandBuffer iCommandBuffer, VkExtent2D iExtent) {
   // Swapchain images aren't Images, so their barriers are written by hand. The tonemap writes every pixel, so the old
   // contents are discarded.
@@ -279,7 +364,7 @@ void Renderer::recordSwapchainPass(VkCommandBuffer iCommandBuffer, VkExtent2D iE
       .layerCount = 1,
   };
   const std::array barriers{
-      mSceneColor->transitionBarrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+      mSceneColorImage->transitionBarrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT),
       vk_utils::makeImageBarrier(swapchainImage, colorSubresourceRange, VK_IMAGE_LAYOUT_UNDEFINED,
                                  VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_2_NONE,
@@ -304,9 +389,12 @@ void Renderer::recordSwapchainPass(VkCommandBuffer iCommandBuffer, VkExtent2D iE
 
   vkCmdBeginRendering(iCommandBuffer, &renderingInfo);
   setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
-  // The Cascades view is the lit image tinted, so it keeps the curve; the channel views show their values as they are
-  const bool applyCurve = mDebugView == gpu::DebugView::Lit || mDebugView == gpu::DebugView::Cascades;
-  mTonemapper->record(iCommandBuffer, mSceneColorTextureIndex, mEncodeSrgb, applyCurve);
+  const gpu::TonemapPushConstants constants{
+      .hdrTexture = mSceneColorTextureIndex,
+      .encodeSrgb = mEncodeSrgb ? 1u : 0u,
+      .applyCurve = appliesToneCurve(mDebugView) ? 1u : 0u,
+  };
+  mTonemap->record(iCommandBuffer, &constants, sizeof(constants));
   mImGuiManager->draw(iCommandBuffer);
   vkCmdEndRendering(iCommandBuffer);
 
@@ -323,16 +411,24 @@ void Renderer::createTargets(VkExtent2D iExtent) {
       .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
       .debugName = "Scene_Color",
   };
-  mSceneColor = std::make_unique<Image>(mDevice.get(), colorConfig);
+  mSceneColorImage = std::make_unique<Image>(mDevice.get(), colorConfig);
+
+  if (mMsaaSamples != VK_SAMPLE_COUNT_1_BIT) {
+    Image::Config msaaColorConfig = colorConfig;
+    msaaColorConfig.samples = mMsaaSamples;
+    msaaColorConfig.debugName = "Scene_Color_Msaa";
+    mSceneColorMsaaImage = std::make_unique<Image>(mDevice.get(), msaaColorConfig);
+  }
 
   Image::Config depthConfig{
       .width = iExtent.width,
       .height = iExtent.height,
       .format = mDepthFormat,
       .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+      .samples = mMsaaSamples,
       .debugName = "Scene_Depth",
   };
-  mSceneDepth = std::make_unique<Image>(mDevice.get(), depthConfig);
+  mSceneDepthImage = std::make_unique<Image>(mDevice.get(), depthConfig);
 }
 
 } // namespace ne

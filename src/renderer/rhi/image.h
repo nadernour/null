@@ -20,6 +20,7 @@ public:
     VkFormat format = VK_FORMAT_R8G8B8A8_SRGB;
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     uint32_t mipLevels = 1;
+    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT; // More than 1 for an MSAA render target
     VkImageAspectFlags aspectMask = 0; // 0 = auto-deduce from format
     std::string debugName = "";
   };
