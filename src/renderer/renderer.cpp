@@ -5,6 +5,7 @@
 #include "core/ecs.h"
 #include "core/logger.h"
 #include "platform/window.h"
+#include "renderer/environment_baker.h"
 #include "renderer/fullscreen_draw.h"
 #include "renderer/gpu_types.h"
 #include "renderer/imgui_manager.h"
@@ -14,6 +15,7 @@
 #include "renderer/rhi/frame_manager.h"
 #include "renderer/rhi/image.h"
 #include "renderer/rhi/instance.h"
+#include "renderer/rhi/sampler_manager.h"
 #include "renderer/rhi/utils.h"
 #include "renderer/scene_renderer.h"
 #include "renderer/shadow_cascades.h"
@@ -27,20 +29,6 @@
 namespace ne {
 
 namespace {
-
-// Draws land in iRect of the attachments: all of them, or one tile of the shadow atlas
-void setViewportAndScissor(VkCommandBuffer iCommandBuffer, const VkRect2D& iRect) {
-  const VkViewport viewport{
-      .x = static_cast<float>(iRect.offset.x),
-      .y = static_cast<float>(iRect.offset.y),
-      .width = static_cast<float>(iRect.extent.width),
-      .height = static_cast<float>(iRect.extent.height),
-      .minDepth = 0.0f,
-      .maxDepth = 1.0f,
-  };
-  vkCmdSetViewport(iCommandBuffer, 0, 1, &viewport);
-  vkCmdSetScissor(iCommandBuffer, 0, 1, &iRect);
-}
 
 // The primary camera, copied out of the registry
 struct PrimaryCamera {
@@ -86,11 +74,6 @@ VkSampleCountFlagBits findMsaaSamples(const VkPhysicalDeviceLimits& iLimits, uin
   return static_cast<VkSampleCountFlagBits>(samples);
 }
 
-// The Cascades view is the lit image tinted, so it keeps the curve; the channel views show their values as they are
-bool appliesToneCurve(gpu::DebugView iDebugView) {
-  return iDebugView == gpu::DebugView::Lit || iDebugView == gpu::DebugView::Cascades;
-}
-
 } // namespace
 
 Renderer::Renderer(Window* iWindow, const Config& iConfig) : mWindow(iWindow) {
@@ -120,10 +103,12 @@ Renderer::Renderer(Window* iWindow, const Config& iConfig) : mWindow(iWindow) {
     NE_WARN("Renderer: {} MSAA samples unsupported; using {}", iConfig.msaaSamples, static_cast<uint32_t>(mMsaaSamples));
   }
 
+  mEnvironmentBaker = std::make_unique<EnvironmentBaker>(mDevice.get(), mResourceManager.get());
+
   // SceneRenderer's pipelines draw into the scene targets, so they share these formats and sample count
   mDepthFormat = mDevice->findDepthFormat();
-  mSceneRenderer =
-      std::make_unique<SceneRenderer>(mDevice.get(), mResourceManager.get(), kSceneColorFormat, mDepthFormat, mMsaaSamples);
+  mSceneRenderer = std::make_unique<SceneRenderer>(mDevice.get(), mResourceManager.get(), mEnvironmentBaker->getBrdfTable(),
+                                                   kSceneColorFormat, mDepthFormat, mMsaaSamples);
   const VkPipelineLayout pipelineLayout = mResourceManager->getPipelineLayout();
   if (mMsaaSamples != VK_SAMPLE_COUNT_1_BIT) {
     mMsaaResolve = std::make_unique<FullscreenDraw>(
@@ -165,6 +150,7 @@ Renderer::~Renderer() {
   mTonemap.reset();
   mMsaaResolve.reset();
   mSceneRenderer.reset();
+  mEnvironmentBaker.reset();
   mImGuiManager.reset();
   mResourceManager.reset();
   mFrameManager.reset();
@@ -218,7 +204,8 @@ void Renderer::render(Registry& ioRegistry) {
     UploadAllocator& uploadAllocator = *mFrameManager->getUploadAllocator();
     mSceneRenderer->upload(uploadAllocator);
     if (cascades) {
-      const gpu::ShadowData shadowData = cascades->makeShadowData(mShadowAtlasTextureIndex);
+      const gpu::ShadowData shadowData =
+          cascades->makeShadowData(gpu::packTexture(mShadowAtlasTextureIndex, SamplerManager::kShadowSamplerIndex));
       cameraView->shadows = uploadAllocator.upload(&shadowData, sizeof(gpu::ShadowData)).address;
       recordShadowPass(commandBuffer, *cascades);
     }
@@ -234,6 +221,10 @@ void Renderer::render(Registry& ioRegistry) {
 }
 
 void Renderer::waitIdle() const { mDevice->waitIdle(); }
+
+uint32_t Renderer::createEnvironmentMap(const ImageData& iEquirect, const std::string& iDebugName) {
+  return mEnvironmentBaker->bakeCubemap(iEquirect, iDebugName);
+}
 
 void Renderer::recordShadowPass(VkCommandBuffer iCommandBuffer, const ShadowCascades& iCascades) {
   mShadowAtlas->transition(iCommandBuffer, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
@@ -257,7 +248,7 @@ void Renderer::recordShadowPass(VkCommandBuffer iCommandBuffer, const ShadowCasc
 
   vkCmdBeginRendering(iCommandBuffer, &renderingInfo);
   for (uint32_t i = 0; i < ShadowCascades::kCount; ++i) {
-    setViewportAndScissor(iCommandBuffer, ShadowCascades::getTile(i));
+    vk_utils::setViewportAndScissor(iCommandBuffer, ShadowCascades::getTile(i));
     const SceneView cascadeView{.kind = SceneView::Kind::Shadow, .viewProj = iCascades.viewProj[i]};
     mSceneRenderer->recordView(iCommandBuffer, *mFrameManager->getUploadAllocator(), cascadeView);
   }
@@ -309,7 +300,7 @@ void Renderer::recordScenePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExten
 
   vkCmdBeginRendering(iCommandBuffer, &renderingInfo);
   if (iCameraView) {
-    setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
+    vk_utils::setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
     mSceneRenderer->recordView(iCommandBuffer, *mFrameManager->getUploadAllocator(), *iCameraView);
   }
   vkCmdEndRendering(iCommandBuffer);
@@ -341,12 +332,12 @@ void Renderer::recordResolvePass(VkCommandBuffer iCommandBuffer, VkExtent2D iExt
   renderingInfo.pColorAttachments = &colorAttachmentInfo;
 
   vkCmdBeginRendering(iCommandBuffer, &renderingInfo);
-  setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
+  vk_utils::setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
   const gpu::ResolvePushConstants constants{
       .msaaTexture = mSceneColorMsaaTextureIndex,
       .sampleCount = static_cast<uint32_t>(mMsaaSamples),
       // The weights stand in for the tone curve, so the views without it average plainly
-      .weighted = appliesToneCurve(mDebugView) ? 1u : 0u,
+      .weighted = gpu::isLitView(mDebugView) ? 1u : 0u,
   };
   mMsaaResolve->record(iCommandBuffer, &constants, sizeof(constants));
   vkCmdEndRendering(iCommandBuffer);
@@ -388,11 +379,11 @@ void Renderer::recordSwapchainPass(VkCommandBuffer iCommandBuffer, VkExtent2D iE
   renderingInfo.pColorAttachments = &colorAttachmentInfo;
 
   vkCmdBeginRendering(iCommandBuffer, &renderingInfo);
-  setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
+  vk_utils::setViewportAndScissor(iCommandBuffer, renderingInfo.renderArea);
   const gpu::TonemapPushConstants constants{
       .hdrTexture = mSceneColorTextureIndex,
       .encodeSrgb = mEncodeSrgb ? 1u : 0u,
-      .applyCurve = appliesToneCurve(mDebugView) ? 1u : 0u,
+      .applyCurve = gpu::isLitView(mDebugView) ? 1u : 0u,
   };
   mTonemap->record(iCommandBuffer, &constants, sizeof(constants));
   mImGuiManager->draw(iCommandBuffer);

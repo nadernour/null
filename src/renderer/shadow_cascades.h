@@ -46,7 +46,7 @@ struct ShadowCascades {
 
   static VkRect2D getTile(uint32_t iCascade);
 
-  // What color views shade with; iAtlasTexture is the atlas's bindless index
+  // What color views shade with; iAtlasTexture is the atlas, as gpu::ShadowData::atlasTexture holds it
   gpu::ShadowData makeShadowData(uint32_t iAtlasTexture) const;
 };
 

@@ -7,6 +7,7 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 ## How to Work Through It
 
 - One stage per session and per commit, in order. Read **Decisions** and **Pitfalls** first, then the stage.
+- A stage gives its goal, the constraints it must keep, how to tell it's done, and known traps, not the design. Propose the design in a few lines and get it approved before building it; after, record what was chosen and why in **Decisions**.
 - A stage is done when its **Done when** list holds, and:
   1. CLAUDE.md's **Verifying** checks pass.
   2. An interactive run (`./build/debug/bin/null_engine`) survives a few window resizes and exits cleanly.
@@ -22,8 +23,8 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 - **Per-frame uploads:** each frame in flight has an `UploadAllocator`: 16 MB host-visible blocks filled in order, a new one when one is full (an upload larger than a block gets its own), all reused once that frame's fence signals. *Why:* nothing has to predict a frame's upload size; a prediction that came out short would overflow in Shipping, where asserts are compiled out.
 - **Formats:** scene color `R16G16B16A16_SFLOAT`, for which color attachment, blending, and sampling are mandatory. Depth `D32_SFLOAT` from `Device::findDepthFormat()`, depth-only: nothing uses stencil, and a depth-only image can be sampled through its one view. Swapchain `B8G8R8A8_UNORM`, with the tonemap shader applying the sRGB encode, which a push-constant flag skips if the surface only offers `_SRGB`. *Why UNORM:* ImGui's colors are sRGB values meant to be written as-is; an `_SRGB` swapchain encodes them twice.
 - **Anti-aliasing:** MSAA, 4 samples by default (`Renderer::Config::msaaSamples`; 1 turns it off, and a count the device lacks falls back to the next lower one). The scene pass draws into a multisampled color and depth, and a resolve pass (`msaa_resolve.slang`) averages each pixel's samples into the single-sample scene color that the tonemap reads. Each sample is weighted by 1 / (1 + luminance), which equals tonemapping the samples, averaging, and undoing the tonemap (Karis 2013, "Tone mapping"); views without the tone curve average plainly. The mask pipeline turns alpha into coverage (alpha to coverage), with the alpha sharpened into a ramp one pixel wide around the cutoff; without MSAA it uses the plain alpha test, since at 1 sample the driver decides how alpha becomes coverage. *Why:* MSAA is the standard anti-aliasing for forward renderers, and each frame depends only on its own scene, unlike temporal AA. A plain average lets one bright sample outweigh the rest, so edges against bright light stay jagged. 4 samples at 1080p take 66 MB of color and 33 MB of depth per view, which is why the count is a setting. An entity-ID target can't be averaged, so it would resolve with sample zero.
-- **Bindless:** one descriptor set, bound once per frame. Binding 0 holds 18 immutable samplers (filter × U wrap × V wrap, since glTF wraps each axis separately), binding 1 every sampled image, and binding 2 the shadow comparison sampler. Sampled render targets (the scene color, the multisampled scene color, the shadow atlas) take a slot each, rewritten on resize only while the device is idle. Every graphics pipeline shares one layout: that set plus a 128-byte push-constant range for vertex and fragment. *Why:* one mechanism for every texture, and the set stays bound across passes.
-- **Names:** `Renderer` runs the frame, classes that draw into a pass are named for what they draw (`SceneRenderer`), and `FrameManager` owns the swapchain and the frames in flight. A draw whose shader does all the work and that owns nothing but its pipeline (the MSAA resolve, the tonemap) is a `FullscreenDraw`, with its shader and push constants. *Why:* such draws differ only in data, so engines commonly draw each one through a shared fullscreen-pass helper; an effect gets its own class once it owns resources, as bloom's mip chain would.
+- **Bindless:** one descriptor set, bound once per frame. Binding 0 holds 19 immutable samplers: one per filter × U wrap × V wrap (glTF wraps each axis separately), then the shadow sampler, which compares depths and is packed with the atlas as a texture's sampler is. Binding 1 holds every sampled image. Sampled render targets (the scene color, the multisampled scene color, the shadow atlas) take a slot each, rewritten on resize only while the device is idle. Every graphics pipeline shares one layout: that set plus a 128-byte push-constant range for vertex and fragment. *Why:* one mechanism for every texture, and the set stays bound across passes. Shaders declare a binding once per type its slots are read as (`SamplerComparisonState`, `TextureCube`, `Texture2DMS`), and mark each overlapping declaration `[allow("parameterBindingsOverlap")]`, which Slang requires on every one of them to accept the overlap without warning 39001. A binding of its own per type would need its own slot allocator and size, for nothing the shader can't declare.
+- **Names:** `Renderer` runs the frame, classes that draw into a pass are named for what they draw (`SceneRenderer`), and `FrameManager` owns the swapchain and the frames in flight. A draw whose shader does all the work and that owns nothing but its pipeline (the MSAA resolve, the tonemap, the environment bake) is a `FullscreenDraw`, with its shader and push constants. *Why:* such draws differ only in data, so engines commonly draw each one through a shared fullscreen-pass helper; an effect gets its own class once it owns resources, as bloom's mip chain would.
 
 ### Shading and units
 - **Tonemap:** Khronos PBR Neutral, with no exposure inside it. *Why:* it keeps base colors faithful.
@@ -42,7 +43,8 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 
 ### Lighting
 - **Shadows:** the first shadow-casting directional light gets cascaded shadow maps: 4 cascades in one 4096² D32 atlas, snapped to whole texels, drawn with depth clamp, and read with 3 × 3 PCF. *Why:* an atlas needs no array images, and depth clamp keeps casters in front of a cascade's near plane casting.
-- **Environment BRDF:** a 64 × 64 table built on the CPU at startup (ported from a reference implementation credited in `env_brdf.cpp`, with the light loop's GGX and height-correlated Smith). The ambient follows Fdez-Agüera 2019's Listing 2: the first bounce (`FssEss`) takes the light along R, and the later bounces (`FmsEms`) and the diffuse, which gets what the specular leaves, take the light around N. The light loop keeps one bounce, as the Sample Viewer's does. *Why:* without the later bounces, white rough metal comes out up to 1.7 stops too dark, and a table built from the code can't fall out of step with it.
+- **Environment maps:** `EnvironmentBaker::bakeCubemap` (which `Renderer::createEnvironmentMap` calls) bakes a half-float equirectangular map into an `R16G16B16A16_SFLOAT` cube a quarter of the map's width on a side, once at load: one pass per face in a one-time command, each a `FullscreenDraw` that solves the Vulkan spec's cube-face table for the texel's direction. The sky (`sky.slang`) is a fullscreen triangle at depth 0 in the scene pass, after the masked batches and before the blended ones, in the lit views only. The flat map's texture stays loaded, since bindless slots can't be freed yet. *Why:* the bakes run once at load, outside the frame, so they live in a class of their own (with the BRDF table's, and 7d's and 7e's to come) and keep `Renderer` to running the frame; a face spans 90° of the map's 360°, so a quarter of the width keeps the map's detail at the horizon; and opaque and masked draws fill depth for the sky to test against, while blended ones don't write it, so a sky drawn after them would cover them.
+- **Environment BRDF:** a 64 × 64 table that `EnvironmentBaker` builds on the CPU at startup (ported from a reference implementation credited in `env_brdf.cpp`, with the light loop's GGX and height-correlated Smith). The ambient follows Fdez-Agüera 2019's Listing 2: the first bounce (`FssEss`) takes the light along R, and the later bounces (`FmsEms`) and the diffuse, which gets what the specular leaves, take the light around N. The light loop keeps one bounce, as the Sample Viewer's does. *Why:* without the later bounces, white rough metal comes out up to 1.7 stops too dark, and a table built from the code can't fall out of step with it.
 
 ## Pitfalls
 
@@ -57,86 +59,105 @@ What done phases learned that new code can trip on. Pitfalls tied to existing co
 - **Culling a shadow view:** skip its near plane. Depth clamp is what lets casters in front of a cascade cast, and a near-plane test would drop them again.
 - **Pipelines in the scene pass** take its sample count, which Vulkan requires to match the attachments: build them in `SceneRenderer`, which gets it, as the sky's will be. The shadow atlas stays single-sample.
 - **The scene depth is multisampled,** and nothing resolves it, so no pass can sample it as it is. A pass that needs it, such as screen-space ambient occlusion, needs a depth resolve first.
-- **Binding 1 read as `Texture2DMS`:** `msaa_resolve.slang` declares the bindless images multisampled and reads only the multisampled scene color's slot through them. Reading a slot through the other declaration is undefined.
+- **Bindings read as several types:** binding 0 is read as `gSamplers` and `gComparisonSamplers`, binding 1 as `Texture2D`, `TextureCube` (in `sky.slang`), and `Texture2DMS` (in `msaa_resolve.slang`). Read each slot only through the declaration that matches it; reading it through another is undefined. The overlap attribute is undocumented: if a Slang update drops it, warning 39001 comes back, and nothing else changes.
 
 ## Phase 7: Image-Based Lighting
 
-An HDR environment map is drawn as the sky and lights the scene; without one, the hemisphere stays. Three stages, in the order LearnOpenGL's IBL chapters build it: the map and the sky, then the diffuse, then the specular. Each of the last two replaces one of the ambient's two lookups.
+An HDR environment map is drawn as the sky and lights the scene; without one, the hemisphere stays. Five stages: the map and the sky, shared shader code for the stages after it, the bakes moved to compute shaders, then the diffuse, then the specular, in the order LearnOpenGL's IBL chapters build the IBL ones. Each of the last two replaces one of the ambient's two lookups. A stage names what must hold and what's known to go wrong; how to build it is the session's call.
 
 ### 7a: The Sky
-**Status:** not started
+**Status:** done
 
-**Goal:** An HDR environment map loads, is baked into a cube map, and is drawn behind the scene. The lighting doesn't change yet.
+**Goal:** An HDR environment map (Radiance `.hdr`) loads and is drawn behind the scene. The lighting doesn't change yet.
 
-**Tasks:**
-1. **HDR import:** `image_importer::importHdrFromFile` loads Radiance `.hdr` files with `stbi_loadf` and converts them to half-float RGBA `ImageData` with `math::floatToHalf`; Vulkan requires linear filtering of neither `R32G32B32A32_SFLOAT` nor `R16G16B16_SFLOAT`.
-2. **Orientation:** the map's middle column faces +X (forward), the column a quarter of the way in from the left faces +Y, and the top row +Z. For a direction d, u = 0.5 − atan2(d.y, d.x) / 2π and v = acos(d.z) / π, with v = 0 the top row. That's the usual equirectangular mapping for a Z-up world, so maps authored in Z-up content tools face the same way here.
-3. **Cube images:** `Image::Config` gains array layers and cube support (`CUBE_COMPATIBLE`, a `CUBE` view), plus 2D views of one face and mip to render into. A cube view takes a binding-1 slot like a 2D view (both are `SAMPLED_IMAGE` descriptors, so one slot allocator serves both), and `scene.slang` declares `TextureCube gCubeTextures[]` on binding 1 next to `gTextures`, with Slang's overlap warning (39001) off for that one declaration (`#pragma warning(push)` / `(pop)`). Reading a slot through the other declaration is undefined.
-4. **Bake** (precompute at load): `Renderer` bakes a map the way staged uploads run. It uploads the map as a texture, flushes the uploads, then records one pass per face in a one-time command. Each pass draws a fullscreen triangle that samples the map along each texel's direction (the Vulkan spec's cube-face table) into a 512² `R16G16B16A16_SFLOAT` cube, through a `FullscreenDraw`. *Why:* every pass stays in `Renderer`, outside the frame.
-5. **Environment:** `EnvironmentComponent` gains the baked map and `intensity` (nits per unit of the map). They reach the shader the way the shadows do: `SceneRenderer` uploads a `gpu::Environment` each frame, and `GlobalUniforms` gains its address and the cube's index, which is `kNoEnvironmentMap` (`~0U`) for the hemisphere.
-6. **Sky:** `SceneRenderer::recordView` draws it in color views that have a map, after the last masked batch and before the first blended one, with a `Sky` pipeline built up front with the others:
-   - `vertSky` and `fragSky` in `scene.slang`, which has the bindless declarations and `GlobalUniforms`;
-   - a fullscreen triangle at depth 0 (reverse-Z's far plane) with `DepthMode::ReadOnly`, so it shades only pixels nothing covers;
-   - the direction from the inverse view-projection (`GlobalUniforms` gains `invViewProj`): the pixel's ray through two depths, so an orthographic camera sees one direction everywhere;
-   - color = map × intensity × exposure, clamped as `shade()` clamps.
-
-   *Why there:* opaque and masked draws fill depth first, so the sky shades only what's left; blended draws don't write depth, so drawn after them, the sky would paint over glass.
-7. **Asset:** BasicApp's sky is a sunless CC0 HDRI from Poly Haven (1k or 2k `.hdr`), in its own folder in `content/downloads/`, added as the README's **Content Downloads** says.
+**Constraints:**
+- **Orientation:** the map's middle column faces +X (forward), the column a quarter of the way in from the left faces +Y, and the top row +Z: the usual equirectangular mapping for a Z-up world, so maps authored in Z-up tools face the same way here.
+- **Units:** the environment's `mapIntensity` is nits per unit of the map, and the sky is exposed and clamped as `shade()` is.
+- The sky covers only what opaque and masked draws leave, and glass still shows over it.
+- **The bake** (anything computed once from the map at load) runs in `EnvironmentBaker`, which opens its passes and records its barriers in a one-time command, each pass drawn through a `FullscreenDraw`. *Why:* it runs once at load, outside the frame, so it stays out of `Renderer`, which runs the frame.
+- BasicApp's sky is a sunless CC0 HDRI from Poly Haven, added as the README's **Content Downloads** says.
 
 **Done when:**
-- The sky shows behind the scene without seams at cube edges, with the map's middle upright and straight ahead of BasicApp's starting camera.
+- The sky shows behind the scene without seams, with the map's middle upright and straight ahead of BasicApp's starting camera.
 - Glass seen against the sky still shows over it.
 - Everything else looks as it did before.
-
-**Tests:**
-- image, "Equirectangular Pixels Map To Engine Directions": the middle of the middle row faces +X, a quarter of the way in from the left +Y, three quarters −Y, the top row +Z, and the bottom row −Z; direction → pixel → direction comes back.
-- renderer, "Frames Render With An Environment Map": a map baked from a generated 64 × 32 two-color image, so the test needs no asset. `runForFrames(3)` under validation covers the bake, the cube views, and the sky; then BasicApp's environment goes back.
+- Tests: frames render under validation with an environment map generated in the test, so it needs no asset. The orientation is checked by screenshot: until 7d, the mapping lives only in shaders.
 
 **Pitfalls:**
 - Equirectangular latitude is measured from +Z (engine up), not +Y as most sample code assumes, and longitude from +X.
-- HDRIs come in arbitrary units. Set `intensity` against the directional light: a sunny sky is a few thousand nits, and BasicApp's indoor exposure suits a few hundred.
+- Vulkan requires linear filtering of neither `R32G32B32A32_SFLOAT` nor `R16G16B16_SFLOAT`; `R16G16B16A16_SFLOAT` (with `math::floatToHalf`) is safe.
+- A cube view and a 2D view are both `SAMPLED_IMAGE` descriptors, so they can share binding 1's slots.
+- Depth 0 is reverse-Z's far plane. An orthographic camera sees one direction everywhere, so a sky direction built from only the camera's position is wrong for it.
+- HDRIs come in arbitrary units. Set `mapIntensity` against the directional light: a sunny sky is a few thousand nits, and BasicApp's indoor exposure suits a few hundred.
 
-### 7b: Diffuse Light From the Map
+### 7b: Shared Shader Code
 **Status:** not started
 
-**Goal:** Diffuse light comes from the map, through its spherical harmonics: nine numbers per color (SH9) that hold how light varies over the sphere, smoothly enough for diffuse light.
+**Goal:** Code that several shaders repeat (the bindless declarations, the fullscreen triangle, the `gpu_types.h` mirrors) lives in Slang modules they import, before the stages after it add more shaders.
 
-**Tasks:**
-1. **SH9:** computed on the CPU from the map's half-float pixels (read back with a `math::halfToFloat` ported from the same gist as `floatToHalf`), weighted by solid angle, and stored as irradiance / π, which is what `hemisphere(N)` returns, so a map of one radiance L gives L at every normal. They reach the shader in `gpu::Environment`. Port the projection and the evaluation from Sloan's "Stupid Spherical Harmonics (SH) Tricks" (2008).
-2. **Shading:** with a map, SH(N) × intensity replaces `hemisphere(N)`, the light around N that the later bounces and the diffuse take. `hemisphere(R)` stays until 7c.
+**Constraints:**
+- Editing a module rebuilds every shader that imports it.
+- Modules aren't compiled as shaders of their own.
+
+**Done when:**
+- Each shared declaration is written once.
+- The shaders pass `spirv-val`, and frames look as they did before.
+
+### 7c: Compute Bakes
+**Status:** not started
+
+**Goal:** `EnvironmentBaker`'s cube bake runs as a compute shader instead of six `FullscreenDraw` passes, so 7d's and 7e's bakes, which write cubes and their mip chains, are written once, in compute. The sky doesn't change.
+
+**Constraints:**
+- The engine gains compute pipelines and storage images that work with the bindless layout, as graphics pipelines do; how (a storage-image binding, push descriptors) is the session's call.
+- The baker still records its work and barriers in a one-time command at load, and its outputs (a cube and its packed index) stay as they are, so nothing outside it changes. *Why:* engines commonly bake IBL in compute: a bake has no geometry, and compute writes any face and mip without attachments, a view per face, or graphics pipeline state.
+
+**Done when:**
+- The sky looks as it did after 7a, in a before/after screenshot.
+- Cubes no longer carry per-face views or color-attachment usage, unless something else still needs them.
+- The Decisions (Environment maps, and the `FullscreenDraw`s that Names lists) describe the compute bake.
+- Tests: the environment-map tests still pass under validation.
+
+**Pitfalls:**
+- Write a cube through a 2D-array view of its six layers (one view per mip), indexed by face; each texel's direction still comes from the Vulkan spec's cube-face table.
+- Storage writes need the `GENERAL` layout, and a compute-to-fragment barrier before the sky samples the cube.
+- Declare the storage image's format in Slang (`[format("rgba16f")]`), so writes don't need `shaderStorageImageWriteWithoutFormat`.
+- A dispatch rounds the face size up to whole workgroups, so threads past the edge must not write.
+
+### 7d: Diffuse Light From the Map
+**Status:** not started
+
+**Goal:** With a map, the diffuse ambient (the light around N, which the later bounces and the diffuse take) comes from the map instead of `hemisphere(N)`.
+
+**Constraints:**
+- It returns what `hemisphere(N)` returns (irradiance / π, × `mapIntensity`), so a map of one radiance L gives L at every normal.
 
 **Done when:**
 - Diffuse lighting takes on the map's colors.
-- A map of the hemisphere's two colors lights the scene's diffuse as the hemisphere does.
-
-**Tests** (CPU):
-- "A Constant Environment's SH Gives It Back At Every Normal": a 64 × 32 map of one radiance L evaluates to L within 0.5% at the six axis normals and four diagonals.
-- "A Two-Color Sky's SH Matches The Hemisphere": the sky's radiance above the horizon and the ground's below evaluate to `hemisphere(N)` within 1%. A two-color sky's diffuse light changes only linearly with N.z, which the first two SH bands hold exactly, and the step at the horizon puts nothing in the third band, so nine coefficients reproduce it without ringing.
+- A map of the hemisphere's two colors lights the diffuse as the hemisphere does.
+- Tests: a constant map gives back its radiance at the axis and diagonal normals; a two-color sky matches `hemisphere(N)`; equirectangular pixels map to 7a's orientation and back, through the C++ mapping the projection uses.
 
 **Pitfalls:**
-- Nine coefficients can't hold a small, bright source: around a sun in the map they ring, with dark or tinted blotches on the side facing away from it, even negative light. Use sunless maps; **Later** has the fix.
-- The Sample Viewer lights its diffuse from a filtered cube, not SH9. For sunless maps the two agree to about 1% on average (Ramamoorthi & Hanrahan, 2001), so compare the diffuse loosely.
+- The usual choices are nine spherical-harmonic coefficients per color (SH9, Sloan 2008, "Stupid Spherical Harmonics (SH) Tricks") or a filtered irradiance cube, which the Sample Viewer uses. For sunless maps they agree to about 1% on average (Ramamoorthi & Hanrahan 2001), so compare against it loosely.
+- SH9 can't hold a small, bright source: around a sun it rings, with dark or tinted blotches, even negative light, on the far side. Use sunless maps; **Later** has the fix.
 
-### 7c: Reflections From the Map
+### 7e: Reflections From the Map
 **Status:** not started
 
-**Goal:** Surfaces reflect the map, blurred by their roughness.
-
-**Tasks:**
-1. **Mips:** the environment cube gets a full mip chain, built with `vkCmdBlitImage`; linear blits of `R16G16B16A16_SFLOAT` are mandatory. `Image` tracks one layout for the whole image, so the cube stays in `GENERAL` while its mips are blitted, with a barrier between blits.
-2. **Prefiltered cube:** 256² with 6 mips, mip m holding roughness m / 5, baked as in 7a with one pass per face and mip. It uses GGX importance sampling that reads the environment's mips by sample density (filtered importance sampling, which avoids bright speckles). Port it from the reference's `source/shaders/ibl_filtering.frag` in KhronosGroup/glTF-Sample-Renderer (Apache 2.0), keeping its names.
-3. **Shading:** with a map, the prefiltered cube sampled along R at mip `roughness * 5`, × intensity, replaces `hemisphere(R)`.
+**Goal:** With a map, surfaces reflect it, blurred by their roughness, in place of `hemisphere(R)`.
 
 **Done when:**
 - The helmet's metal reflects the environment, and rough surfaces show a blurred reflection.
 - **Furnace with a sky:** with a map of one color and the sun off, a white cube, metal or not and at any roughness, vanishes into the sky. That shows the sky and the lighting share units and exposure.
+- The environment-map render test covers whatever the reflections add.
 
-**Tests:** "Frames Render With An Environment Map" (7a) now also covers the mips and the prefilter passes.
+**References:** the Sample Viewer's prefiltering, `source/shaders/ibl_filtering.frag` in KhronosGroup/glTF-Sample-Renderer (Apache 2.0), uses GGX importance sampling that reads the environment's mips by sample density (filtered importance sampling), which avoids bright speckles.
 
 **Pitfalls:**
-- The Sample Viewer lights both specular parts along R (`getIBLGGXFresnel` returns their sum), while here `FmsEms` takes the light around N, so rough surfaces can differ from it slightly; compare them loosely.
+- `Image` tracks one layout for the whole image, so writing one mip while reading another needs care. Linear blits of `R16G16B16A16_SFLOAT` are mandatory.
+- The Sample Viewer lights both specular parts along R (`getIBLGGXFresnel` returns their sum), while here `FmsEms` takes the light around N, so rough surfaces can differ from it slightly.
 - Don't port its roughness-dependent Fresnel (`k_S` in `getIBLGGXFresnel`): the table's A and B already integrate Fresnel over the lobe, so it would count it twice. Smooth non-metals at grazing angles look a little dimmer here than in the Sample Viewer, and that's expected.
-- Prefiltering is the costly bake: many samples for every texel of every face and mip. Mip 0 is roughness 0, a copy that needs one sample. BasicApp is also the test host, so CI bakes its map at startup on lavapipe (Mesa's CPU renderer); time it there.
+- Prefiltering is costly: many samples for every texel. BasicApp is also the test host, so CI bakes its map at startup on lavapipe; time it there.
 
 ## Later
 

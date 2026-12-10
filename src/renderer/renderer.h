@@ -8,10 +8,12 @@
 namespace ne {
 
 class Device;
+class EnvironmentBaker;
 class FrameManager;
 class FullscreenDraw;
 class Image;
 class ImGuiManager;
+struct ImageData;
 class Instance;
 class Registry;
 class ResourceManager;
@@ -25,8 +27,8 @@ enum class DebugView : uint32_t;
 }
 
 // Owns the GPU side, from the Vulkan instance to the render targets, and runs the frame. The only place that orders and
-// opens passes and records barriers; the classes it calls only draw into them, since one pass can hold several classes'
-// draws (the tonemap and the UI). The frame is a fixed sequence of passes, so there's no render graph.
+// opens the frame's passes and records their barriers; the classes it calls only draw into them, since one pass can hold
+// several classes' draws (the tonemap and the UI). The frame is a fixed sequence of passes, so there's no render graph.
 class Renderer {
 public:
   struct Config {
@@ -45,6 +47,9 @@ public:
 
   void render(Registry& ioRegistry);
   void waitIdle() const;
+
+  // EnvironmentBaker::bakeCubemap
+  uint32_t createEnvironmentMap(const ImageData& iEquirect, const std::string& iDebugName);
 
   ResourceManager* getResourceManager() const { return mResourceManager.get(); }
   ImGuiManager* getImGuiManager() const { return mImGuiManager.get(); }
@@ -71,6 +76,7 @@ private:
   std::unique_ptr<ResourceManager> mResourceManager;
   std::unique_ptr<ImGuiManager> mImGuiManager;
 
+  std::unique_ptr<EnvironmentBaker> mEnvironmentBaker;
   std::unique_ptr<SceneRenderer> mSceneRenderer;
   std::unique_ptr<FullscreenDraw> mMsaaResolve; // Null without MSAA
   std::unique_ptr<FullscreenDraw> mTonemap;

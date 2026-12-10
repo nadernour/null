@@ -1,13 +1,15 @@
 #language slang latest
 
-[vk::binding(0, 0)]
+// Binding 0 is declared once per type its slots are read as; allow() marks the overlap as meant. Read a slot only
+// through the declaration that matches it.
+[allow("parameterBindingsOverlap")] [vk::binding(0, 0)]
 SamplerState gSamplers[];
+
+[allow("parameterBindingsOverlap")] [vk::binding(0, 0)]
+SamplerComparisonState gComparisonSamplers[];
 
 [vk::binding(1, 0)]
 Texture2D gTextures[];
-
-[vk::binding(2, 0)]
-SamplerComparisonState gShadowSampler;
 
 // The types and constants named as in src/renderer/gpu_types.h mirror it, and it documents them
 
@@ -39,6 +41,7 @@ struct ShadowData {
 
 struct GlobalUniforms {
   float4x4 viewProj;
+  float4x4 invViewProj;
   Light* lights;
   ShadowData* shadows;
   float4 eye;
@@ -49,6 +52,8 @@ struct GlobalUniforms {
   uint debugView;
   uint shadowLight;
   uint envBrdfTexture;
+  uint envCubemap;
+  float envIntensity;
 };
 
 // Marks the shadows pointer unused: comparing a pointer with null needs the shaderInt64 feature
@@ -187,11 +192,12 @@ float shadowFactor(ShadowData* shadows, float3 worldPos, float3 N) {
   float3 position = worldPos + N * shadows->normalOffsets[cascade];
   float3 coord = mul(shadows->cascades[cascade], float4(position, 1.0)).xyz;
   // Reaches two texels out, which stays inside the tile's border (ShadowCascades::kBorderTexels)
+  uint atlas = shadows->atlasTexture;
   float lit = 0.0;
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
       float2 uv = coord.xy + float2(x, y) * shadows->texelSize;
-      lit += gTextures[shadows->atlasTexture].SampleCmpLevelZero(gShadowSampler, uv, coord.z);
+      lit += gTextures[atlas & 0xFFFF].SampleCmpLevelZero(gComparisonSamplers[atlas >> 16], uv, coord.z);
     }
   }
   return lit / 9.0;

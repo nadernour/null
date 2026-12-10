@@ -15,6 +15,7 @@
 #include "importers/image_importer.h"
 #include "renderer/material.h"
 #include "renderer/mesh.h"
+#include "renderer/renderer.h"
 #include "renderer/resource_manager.h"
 #include "scene/prefab.h"
 #include <format>
@@ -83,12 +84,21 @@ BasicApp::BasicApp() : Application("Basic App (MDI Showcase)", 1200, 1000) {
       mSunEntity, LightComponent{.type = LightComponent::Type::Directional, .intensity = 1000.0f, .castShadows = true});
   getRegistry()->addComponent<NameComponent>(mSunEntity, "Sun");
 
+  // The map's mean is about 1 above the horizon (content/downloads/environment_maps/README.md), so 120 nits per unit
+  // puts the sky near the hemisphere's: 150 nits of a blue whose luminance is 0.78
+  uint32_t environmentMap = EnvironmentComponent::kNoMap;
+  if (std::optional<ImageData> equirect =
+          image_importer::importHdrFromFile("downloads/environment_maps/potsdamer_platz_2k.hdr")) {
+    environmentMap = getRenderer()->createEnvironmentMap(*equirect, "Potsdamer_Platz");
+  }
   mEnvironmentEntity = getRegistry()->createEntity();
   getRegistry()->addComponent<EnvironmentComponent>(mEnvironmentEntity,
                                                     EnvironmentComponent{.skyColor = {0.65f, 0.8f, 1.0f, 1.0f},
                                                                          .skyIntensity = 150.0f,
                                                                          .groundColor = {0.5f, 0.45f, 0.4f, 1.0f},
-                                                                         .groundIntensity = 50.0f});
+                                                                         .groundIntensity = 50.0f,
+                                                                         .map = environmentMap,
+                                                                         .mapIntensity = 120.0f});
   getRegistry()->addComponent<NameComponent>(mEnvironmentEntity, "Environment");
 
   // Left (+Y)

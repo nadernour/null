@@ -20,6 +20,9 @@ constexpr float kGoldenRatio = 1.6180339887498948482045868343656381f;
 constexpr float kDegToRad = kPi / 180.0f;
 constexpr float kRadToDeg = 180.0f / kPi;
 
+// The largest finite binary16; floatToHalf() turns anything past it into infinity
+constexpr float kLargestHalf = 65504.0f;
+
 template <typename T>
 constexpr T clamp(T iVal, T iMinVal, T iMaxVal) {
   return (iVal < iMinVal) ? iMinVal : ((iVal > iMaxVal) ? iMaxVal : iVal);
@@ -124,7 +127,7 @@ T atan2(T iY, T iX) {
   return std::atan2(iY, iX);
 }
 
-// IEEE 754 binary16 bits of iValue, rounded to nearest even; past 65504 gives infinity, NaN stays NaN. Fabian Giesen's
+// IEEE 754 binary16 bits of iValue, rounded to nearest even; past kLargestHalf gives infinity, NaN stays NaN. Fabian Giesen's
 // public-domain float_to_half_fast3_rtne (https://gist.github.com/rygorous/2156668), with std::bit_cast for its unions.
 constexpr uint16_t floatToHalf(float iValue) {
   constexpr uint32_t kFloatInfinity = 255u << 23;

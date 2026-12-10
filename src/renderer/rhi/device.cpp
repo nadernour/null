@@ -66,7 +66,7 @@ void Device::pickPhysicalDevice(VkInstance iInstance, const Config& iConfig) {
     vkGetPhysicalDeviceProperties(physicalDevice, &physicalDeviceProperties);
     const bool supportsVulkanApi = physicalDeviceProperties.apiVersion >= VK_API_VERSION_1_3;
 
-    uint32_t physicalDeviceQueueIndex = ~0U;
+    uint32_t physicalDeviceQueueIndex = kNotFound;
     uint32_t deviceQueueFamilyPropertyCount;
     vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &deviceQueueFamilyPropertyCount, nullptr);
     std::vector<VkQueueFamilyProperties> deviceQueueFamilyProperties(deviceQueueFamilyPropertyCount);
@@ -91,7 +91,7 @@ void Device::pickPhysicalDevice(VkInstance iInstance, const Config& iConfig) {
         }
       }
     }
-    const bool supportRequiredQueueFamilies = physicalDeviceQueueIndex != ~0U;
+    const bool supportRequiredQueueFamilies = physicalDeviceQueueIndex != kNotFound;
 
     uint32_t deviceExtensionPropertyCount;
     vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &deviceExtensionPropertyCount, nullptr);
@@ -192,7 +192,7 @@ void Device::pickPhysicalDevice(VkInstance iInstance, const Config& iConfig) {
 }
 
 void Device::createLogicalDevice(const Config& iConfig) {
-  NE_ASSERT(mPhysicalDeviceQueueIndex != ~0U, "Couldn't find the queue for graphics and present.");
+  NE_ASSERT(mPhysicalDeviceQueueIndex != kNotFound, "Couldn't find the queue for graphics and present.");
   float queuePriority = 0.5f;
   VkDeviceQueueCreateInfo deviceQueueCreateInfo{};
   deviceQueueCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
@@ -326,7 +326,7 @@ uint32_t Device::findMemoryType(uint32_t iTypeFilter, VkMemoryPropertyFlags iPro
       return i;
     }
   }
-  return ~0U;
+  return kNotFound;
 }
 
 } // namespace ne

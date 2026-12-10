@@ -40,6 +40,20 @@ static_assert(kMaxSampledImages <= 0x10000, "gpu::packTexture keeps bindless ind
 constexpr uint32_t kMaxMaterials = 4096;
 constexpr const char* kSceneShader = "scene";
 
+// Draws land in iRect of the attachments: all of them, one tile of the shadow atlas, or one face of a cube
+inline void setViewportAndScissor(VkCommandBuffer iCommandBuffer, const VkRect2D& iRect) {
+  const VkViewport viewport{
+      .x = static_cast<float>(iRect.offset.x),
+      .y = static_cast<float>(iRect.offset.y),
+      .width = static_cast<float>(iRect.extent.width),
+      .height = static_cast<float>(iRect.extent.height),
+      .minDepth = 0.0f,
+      .maxDepth = 1.0f,
+  };
+  vkCmdSetViewport(iCommandBuffer, 0, 1, &viewport);
+  vkCmdSetScissor(iCommandBuffer, 0, 1, &iRect);
+}
+
 inline void setDebugUtilsObjectName([[maybe_unused]] VkDevice iDevice, [[maybe_unused]] VkObjectType iObjectType,
                                     [[maybe_unused]] uint64_t iObjectHandle, [[maybe_unused]] const char* iName) {
 #ifndef NE_BUILD_SHIPPING

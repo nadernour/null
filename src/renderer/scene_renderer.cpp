@@ -7,7 +7,6 @@
 #include "core/ecs.h"
 #include "core/material_data.h"
 #include "core/math/math_utils.h"
-#include "renderer/env_brdf.h"
 #include "renderer/geometry_allocator.h"
 #include "renderer/gpu_types.h"
 #include "renderer/material.h"
@@ -59,15 +58,14 @@ constexpr bool castsShadows(AlphaMode iAlphaMode) { return iAlphaMode != AlphaMo
 
 } // namespace
 
-SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, VkFormat iColorFormat, VkFormat iDepthFormat,
-                             VkSampleCountFlagBits iSamples) {
+SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, uint32_t iEnvBrdfTexture, VkFormat iColorFormat,
+                             VkFormat iDepthFormat, VkSampleCountFlagBits iSamples)
+    : mEnvBrdfTexture(iEnvBrdfTexture) {
   NE_ASSERT(iDevice && iResourceManager);
   mGeometryAllocator = iResourceManager->getGeometryAllocator();
   mMaterialBufferAddress = iResourceManager->getMaterialBufferAddress();
-  // Clamped, so the table's edge texels hold up to NdotV = 1 and roughness = 1
-  const uint32_t envBrdfSampler = SamplerManager::getTextureSamplerIndex(
-      {.filter = TextureFilter::Linear, .wrapU = TextureWrap::Clamp, .wrapV = TextureWrap::Clamp});
-  mEnvBrdfTexture = gpu::packTexture(iResourceManager->createTexture(buildBrdfTable(), "EnvBrdf_Table"), envBrdfSampler);
+  // Cube lookups ignore the wrap modes: Vulkan filters across the faces' edges
+  mEnvironmentSampler = SamplerManager::getTextureSamplerIndex({.filter = TextureFilter::Linear});
 
   // Only Mask discards, so the others keep early depth testing; Blend tests depth without writing it. Mask turns alpha
   // into coverage only with MSAA: at 1 sample, Vulkan leaves how alpha becomes coverage to the driver.
@@ -104,6 +102,17 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
     };
     mShadowPipelines[i] = std::make_unique<Pipeline>(iDevice->getDevice(), config);
   }
+
+  // At the far plane with depth read-only, so it shows only where no draw wrote depth
+  const Pipeline::Config skyConfig{
+      .shader = {.name = "sky"},
+      .debugName = "Scene_Sky",
+      .layout = iResourceManager->getPipelineLayout(),
+      .colorAttachmentFormat = iColorFormat,
+      .depth = {.format = iDepthFormat, .mode = Pipeline::DepthMode::ReadOnly},
+      .samples = iSamples,
+  };
+  mSkyPipeline = std::make_unique<Pipeline>(iDevice->getDevice(), skyConfig);
 }
 
 SceneRenderer::~SceneRenderer() = default;
@@ -112,6 +121,7 @@ void SceneRenderer::prepare(Registry& ioRegistry, const SceneView& iCameraView) 
   mFrameUniforms = gpu::GlobalUniforms{.envBrdfTexture = mEnvBrdfTexture};
   mLights.clear();
   mShadowLight.reset();
+  mHasEnvCubemap = false;
   mDrawCalls.clear();
 
   // Without an environment, the sky and the ground stay black
@@ -121,6 +131,11 @@ void SceneRenderer::prepare(Registry& ioRegistry, const SceneView& iCameraView) 
     hasEnvironment = true;
     mFrameUniforms.skyRadiance = iEnvironment.skyColor.toVec3() * iEnvironment.skyIntensity;
     mFrameUniforms.groundRadiance = iEnvironment.groundColor.toVec3() * iEnvironment.groundIntensity;
+    mHasEnvCubemap = iEnvironment.map != EnvironmentComponent::kNoMap;
+    if (mHasEnvCubemap) {
+      mFrameUniforms.envCubemap = gpu::packTexture(iEnvironment.map, mEnvironmentSampler);
+      mFrameUniforms.envIntensity = iEnvironment.mapIntensity;
+    }
   });
 
   ioRegistry.view<TransformComponent, LightComponent>().each(
@@ -184,7 +199,8 @@ void SceneRenderer::prepare(Registry& ioRegistry, const SceneView& iCameraView) 
 }
 
 void SceneRenderer::upload(UploadAllocator& ioUploadAllocator) {
-  mBatches.clear();
+  mOpaqueBatches.clear();
+  mBlendedBatches.clear();
 
   // Without lights the address is 0, and the shader's light loop never reads it: an empty vector's data() may be null,
   // which memcpy mustn't get, even for 0 bytes
@@ -231,11 +247,12 @@ void SceneRenderer::upload(UploadAllocator& ioUploadAllocator) {
       });
     }
 
-    mBatches.push_back(Batch{.alphaMode = alphaMode,
-                             .doubleSided = doubleSided,
-                             .mirrored = mirrored,
-                             .firstDraw = firstDraw,
-                             .drawCount = static_cast<uint32_t>(drawInfos.size()) - firstDraw});
+    auto& batches = alphaMode == AlphaMode::Blend ? mBlendedBatches : mOpaqueBatches;
+    batches.push_back(Batch{.alphaMode = alphaMode,
+                            .doubleSided = doubleSided,
+                            .mirrored = mirrored,
+                            .firstDraw = firstDraw,
+                            .drawCount = static_cast<uint32_t>(drawInfos.size()) - firstDraw});
   }
 
   mDrawInfos = ioUploadAllocator.upload(drawInfos.data(), drawInfos.size() * sizeof(gpu::DrawInfo)).address;
@@ -245,7 +262,10 @@ void SceneRenderer::upload(UploadAllocator& ioUploadAllocator) {
 }
 
 void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& ioUploadAllocator, const SceneView& iView) const {
-  if (mBatches.empty()) {
+  const bool isShadowView = iView.kind == SceneView::Kind::Shadow;
+  // The channel views show values, which the sky has none of
+  const bool drawsSky = !isShadowView && mHasEnvCubemap && gpu::isLitView(iView.debugView);
+  if (mOpaqueBatches.empty() && mBlendedBatches.empty() && !drawsSky) {
     return;
   }
 
@@ -255,6 +275,7 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
 
   gpu::GlobalUniforms globalUniforms = mFrameUniforms;
   globalUniforms.viewProj = iView.viewProj;
+  globalUniforms.invViewProj = iView.viewProj.inversed();
   globalUniforms.eye = iView.eye;
   globalUniforms.exposure = iView.exposure;
   globalUniforms.debugView = static_cast<uint32_t>(iView.debugView);
@@ -263,14 +284,25 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
   globalUniforms.shadowLight = iView.shadows != 0 && mShadowLight ? mShadowLight->lightIndex : gpu::kNoShadowLight;
   const VkDeviceAddress globalUniformsAddress = ioUploadAllocator.upload(&globalUniforms, sizeof(gpu::GlobalUniforms)).address;
 
-  const bool isShadowView = iView.kind == SceneView::Kind::Shadow;
-  const auto& pipelines = isShadowView ? mShadowPipelines : mPipelines;
+  // The sky goes after the opaque and masked draws, which fill depth for it to test against, and before the blended
+  // ones, which don't write depth: drawn after them, the sky would paint over them
+  recordBatches(iCommandBuffer, mOpaqueBatches, isShadowView, globalUniformsAddress);
+  if (drawsSky) {
+    recordSky(iCommandBuffer, globalUniformsAddress);
+  }
+  recordBatches(iCommandBuffer, mBlendedBatches, isShadowView, globalUniformsAddress);
+}
+
+void SceneRenderer::recordBatches(VkCommandBuffer iCommandBuffer, const std::vector<Batch>& iBatches, bool iShadowView,
+                                  VkDeviceAddress iGlobalUniforms) const {
+  const auto& pipelines = iShadowView ? mShadowPipelines : mPipelines;
   const Pipeline* boundPipeline = nullptr;
   // Unknown until the first batch sets them
   std::optional<VkCullModeFlags> boundCullMode;
   std::optional<VkFrontFace> boundFrontFace;
-  for (const Batch& batch : mBatches) {
-    if (isShadowView && !castsShadows(batch.alphaMode)) {
+
+  for (const Batch& batch : iBatches) {
+    if (iShadowView && !castsShadows(batch.alphaMode)) {
       continue;
     }
     Pipeline& pipeline = *pipelines[static_cast<size_t>(batch.alphaMode)];
@@ -292,7 +324,7 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
     // SV_DrawIndex counts from 0 in each multi-draw, so the draw infos start at the batch's first
     const gpu::ScenePushConstants constants{
         .drawInfos = mDrawInfos + batch.firstDraw * sizeof(gpu::DrawInfo),
-        .globalUniforms = globalUniformsAddress,
+        .globalUniforms = iGlobalUniforms,
         .instances = mInstances,
         .materials = mMaterialBufferAddress,
     };
@@ -302,6 +334,16 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
                              mIndirectCommands.offset + batch.firstDraw * sizeof(VkDrawIndexedIndirectCommand), batch.drawCount,
                              sizeof(VkDrawIndexedIndirectCommand));
   }
+}
+
+void SceneRenderer::recordSky(VkCommandBuffer iCommandBuffer, VkDeviceAddress iGlobalUniforms) const {
+  mSkyPipeline->bind(iCommandBuffer);
+  // The fullscreen triangle winds clockwise, so nothing is culled
+  vkCmdSetCullMode(iCommandBuffer, VK_CULL_MODE_NONE);
+  vkCmdSetFrontFace(iCommandBuffer, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+  const gpu::SkyPushConstants constants{.globalUniforms = iGlobalUniforms};
+  gpu::pushConstants(iCommandBuffer, mSkyPipeline->getPipelineLayout(), &constants, sizeof(constants));
+  vkCmdDraw(iCommandBuffer, 3, 1, 0, 0);
 }
 
 } // namespace ne

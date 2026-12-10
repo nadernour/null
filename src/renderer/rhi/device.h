@@ -24,6 +24,8 @@ public:
     std::vector<const char*> requiredExtensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
   };
 
+  static constexpr uint32_t kNotFound = ~0U;
+
   Device(Instance* iInstance, const Config& iConfig);
   ~Device();
 
@@ -63,7 +65,7 @@ private:
   VkPhysicalDevice mPhysicalDevice = VK_NULL_HANDLE;
   VkPhysicalDeviceProperties mPhysicalDeviceProperties = {};
   VkPhysicalDeviceMemoryProperties mPhysicalDeviceMemoryProperties = {};
-  uint32_t mPhysicalDeviceQueueIndex = ~0U;
+  uint32_t mPhysicalDeviceQueueIndex = kNotFound;
   VkDevice mDevice = VK_NULL_HANDLE;
   VkQueue mQueue = VK_NULL_HANDLE;
 

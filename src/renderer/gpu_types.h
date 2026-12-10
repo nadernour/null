@@ -41,6 +41,9 @@ enum class DebugView : uint32_t {
   Count
 };
 
+// The views that show the lit image: the Cascades view is the lit image tinted. The channel views show values, not light.
+constexpr bool isLitView(DebugView iView) { return iView == DebugView::Lit || iView == DebugView::Cascades; }
+
 struct Vertex {
   Vec3 pos{0.0f};
   Vec3 normal{0.0f, 0.0f, 1.0f};
@@ -69,18 +72,19 @@ struct ShadowData {
   Vec4 depthPlane{0.0f};     // The camera's view depth of a world point p: dot(depthPlane.xyz, p) + depthPlane.w
   Vec4 splitDepths{0.0f};    // The view depth where each cascade ends
   Vec4 normalOffsets{0.0f};  // How far each cascade's lookups move along the normal, in meters
-  uint32_t atlasTexture = 0; // The atlas's bindless index
+  uint32_t atlasTexture = 0; // The atlas, packed with SamplerManager::kShadowSamplerIndex
   float texelSize = 0.0f;    // One atlas texel, in atlas UV
 };
 
 // A texture as sampleTexture() in shaders/scene.slang unpacks it: the bindless index in the low 16 bits, and the
-// sampler's (SamplerManager::getTextureSamplerIndex()) in the high 16
+// sampler's (its index in SamplerManager::getSamplers()) in the high 16
 constexpr uint32_t packTexture(uint32_t iTextureIndex, uint32_t iSamplerIndex) { return iTextureIndex | (iSamplerIndex << 16); }
 
 // What every draw of a view shares
 struct GlobalUniforms {
   Mat4 viewProj{};
-  VkDeviceAddress lights = 0;       // Offset 64, so the addresses stay 8-byte aligned; 0 when lightCount is 0
+  Mat4 invViewProj{};
+  VkDeviceAddress lights = 0;       // Offset 128, so the addresses stay 8-byte aligned; 0 when lightCount is 0
   VkDeviceAddress shadows = 0;      // ShadowData, read only when shadowLight names a light
   Vec4 eye{0.0f, 0.0f, 0.0f, 1.0f}; // Perspective camera: (position, 1). Orthographic: (backward direction, 0)
   Vec3 skyRadiance{0.0f};           // Nits: color x intensity
@@ -90,6 +94,8 @@ struct GlobalUniforms {
   uint32_t debugView = 0;                // DebugView
   uint32_t shadowLight = kNoShadowLight; // The light whose shadows were drawn; kNoShadowLight in shadow views
   uint32_t envBrdfTexture = 0;           // renderer/env_brdf.h's table, as packTexture() packs it
+  uint32_t envCubemap = 0;               // As packTexture() packs it; read only when the scene has one
+  float envIntensity = 0.0f;             // Nits per unit of envCubemap
 };
 
 // One per indirect draw, indexed by SV_DrawIndex
@@ -136,11 +142,23 @@ struct ScenePushConstants {
   VkDeviceAddress materials = 0;
 };
 
+// Push constants of shaders/sky.slang
+struct SkyPushConstants {
+  VkDeviceAddress globalUniforms = 0;
+};
+
 // Push constants of shaders/tonemap.slang
 struct TonemapPushConstants {
   uint32_t hdrTexture = 0; // Bindless index of the HDR scene color
   uint32_t encodeSrgb = 0; // 0 when the swapchain format encodes sRGB itself
   uint32_t applyCurve = 0; // 0 in debug views, so their values reach the screen unchanged
+};
+
+// Push constants of shaders/equirect_to_cube.slang, which draws one face of a cube from an equirectangular map
+struct EquirectToCubePushConstants {
+  uint32_t equirectTexture = 0; // As packTexture() packs it
+  uint32_t face = 0;            // Vulkan's layer order: +X, -X, +Y, -Y, +Z, -Z
+  uint32_t faceSize = 0;        // In texels
 };
 
 // Push constants of shaders/msaa_resolve.slang
@@ -151,12 +169,14 @@ struct ResolvePushConstants {
 };
 
 static_assert(sizeof(ScenePushConstants) == 32, "ScenePushConstants size mismatch!");
+static_assert(sizeof(SkyPushConstants) == 8, "SkyPushConstants size mismatch!");
 static_assert(sizeof(TonemapPushConstants) == 12, "TonemapPushConstants size mismatch with Slang layout!");
 static_assert(sizeof(ResolvePushConstants) == 12, "ResolvePushConstants size mismatch with Slang layout!");
+static_assert(sizeof(EquirectToCubePushConstants) == 12, "EquirectToCubePushConstants size mismatch with Slang layout!");
 static_assert(sizeof(Vertex) == 64, "Vertex size mismatch with Slang layout!");
 static_assert(sizeof(DrawInfo) == 16, "DrawInfo size mismatch with Slang layout!");
 static_assert(sizeof(Light) == 52, "Light size mismatch with Slang layout!");
-static_assert(sizeof(GlobalUniforms) == 144, "GlobalUniforms size mismatch with Slang layout!");
+static_assert(sizeof(GlobalUniforms) == 216, "GlobalUniforms size mismatch with Slang layout!");
 static_assert(sizeof(ShadowData) == 312, "ShadowData size mismatch with Slang layout!");
 static_assert(sizeof(InstanceData) == 152, "InstanceData size mismatch with Slang layout!");
 static_assert(sizeof(Material) == 72, "Material size mismatch with Slang layout!");
@@ -164,6 +184,7 @@ static_assert(sizeof(Material) == 72, "Material size mismatch with Slang layout!
 static_assert(std::is_standard_layout_v<ScenePushConstants>, "ScenePushConstants must be standard layout!");
 static_assert(std::is_standard_layout_v<TonemapPushConstants>, "TonemapPushConstants must be standard layout!");
 static_assert(std::is_standard_layout_v<ResolvePushConstants>, "ResolvePushConstants must be standard layout!");
+static_assert(std::is_standard_layout_v<EquirectToCubePushConstants>, "EquirectToCubePushConstants must be standard layout!");
 static_assert(std::is_standard_layout_v<Vertex>, "Vertex must be standard layout!");
 static_assert(std::is_standard_layout_v<DrawInfo>, "DrawInfo must be standard layout!");
 static_assert(std::is_standard_layout_v<Light>, "Light must be standard layout!");

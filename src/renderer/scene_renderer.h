@@ -40,9 +40,10 @@ public:
     Mat4 world;
   };
 
-  // The formats and sample count are the color views' targets'; shadow views draw into a single-sample depth image
-  SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, VkFormat iColorFormat, VkFormat iDepthFormat,
-                VkSampleCountFlagBits iSamples);
+  // iEnvBrdfTexture is EnvironmentBaker::getBrdfTable(). The formats and sample count are the color views' targets';
+  // shadow views draw into a single-sample depth image.
+  SceneRenderer(Device* iDevice, ResourceManager* iResourceManager, uint32_t iEnvBrdfTexture, VkFormat iColorFormat,
+                VkFormat iDepthFormat, VkSampleCountFlagBits iSamples);
   ~SceneRenderer();
 
   SceneRenderer(const SceneRenderer&) = delete;
@@ -80,15 +81,22 @@ private:
     uint32_t drawCount;
   };
 
+  void recordBatches(VkCommandBuffer iCommandBuffer, const std::vector<Batch>& iBatches, bool iShadowView,
+                     VkDeviceAddress iGlobalUniforms) const;
+  void recordSky(VkCommandBuffer iCommandBuffer, VkDeviceAddress iGlobalUniforms) const;
+
   GeometryAllocator* mGeometryAllocator = nullptr;
   VkDeviceAddress mMaterialBufferAddress = 0;
   uint32_t mEnvBrdfTexture = 0;
+  uint32_t mEnvironmentSampler = 0; // For the environment's cube
   // Indexed by AlphaMode, all built up front
   std::array<std::unique_ptr<Pipeline>, static_cast<size_t>(AlphaMode::Count)> mPipelines;
   // The same for shadow views; the Blend slot stays empty
   std::array<std::unique_ptr<Pipeline>, static_cast<size_t>(AlphaMode::Count)> mShadowPipelines;
+  std::unique_ptr<Pipeline> mSkyPipeline;
 
   // What prepare() gathers
+  bool mHasEnvCubemap = false;        // Whether mFrameUniforms.envCubemap holds one
   gpu::GlobalUniforms mFrameUniforms; // The environment and the light count; upload() adds the lights' address
   std::vector<gpu::Light> mLights;
   std::optional<ShadowLight> mShadowLight;
@@ -98,7 +106,8 @@ private:
   VkDeviceAddress mDrawInfos = 0; // gpu::DrawInfo, one per indirect command
   VkDeviceAddress mInstances = 0; // gpu::InstanceData, one per draw call
   UploadAllocator::Allocation mIndirectCommands;
-  std::vector<Batch> mBatches;
+  std::vector<Batch> mOpaqueBatches;  // Opaque and masked: drawn before the sky
+  std::vector<Batch> mBlendedBatches; // Drawn after the sky, far to near
 };
 
 } // namespace ne

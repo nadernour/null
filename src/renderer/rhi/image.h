@@ -2,6 +2,7 @@
 
 #include "renderer/rhi/rhi_types.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -22,6 +23,8 @@ public:
     uint32_t mipLevels = 1;
     VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT; // More than 1 for an MSAA render target
     VkImageAspectFlags aspectMask = 0; // 0 = auto-deduce from format
+    // Six square layers in Vulkan's face order (+X, -X, +Y, -Y, +Z, -Z), sampled through a cube view
+    bool cube = false;
     std::string debugName = "";
   };
 
@@ -44,7 +47,9 @@ public:
 
   bool isValid() const { return mImage != VK_NULL_HANDLE; }
   VkImage getImage() const { return mImage; }
-  VkImageView getImageView() const { return mImageView; }
+  VkImageView getImageView() const { return mImageView; } // A cube view for a cube
+  // A cube's face as a 2D view of mip 0, to render into
+  VkImageView getFaceView(uint32_t iFace) const { return mFaceViews.at(iFace); }
   const Config& getConfig() const { return mConfig; }
   const VkImageSubresourceRange& getSubresourceRange() const { return mSubresourceRange; }
 
@@ -55,6 +60,7 @@ private:
   VkImage mImage = VK_NULL_HANDLE;
   MemoryAllocation mAllocation = nullptr;
   VkImageView mImageView = VK_NULL_HANDLE;
+  std::array<VkImageView, 6> mFaceViews{}; // Null unless a cube
   VkImageSubresourceRange mSubresourceRange{};
 
   // Last layout, access, and stage recorded on this image; its next barrier starts from them

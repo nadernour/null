@@ -90,31 +90,30 @@ SamplerManager::SamplerManager(Device* iDevice) : mDevice(iDevice->getDevice()) 
       for (TextureWrap wrapV : kTextureWraps) {
         const TextureSampler settings{.filter = filter, .wrapU = wrapU, .wrapV = wrapV};
         const SamplerConfig config = makeTextureSamplerConfig(settings);
-        VkSampler& sampler = mTextureSamplers[getTextureSamplerIndex(settings)];
+        VkSampler& sampler = mSamplers[getTextureSamplerIndex(settings)];
         NE_ASSERT(sampler == VK_NULL_HANDLE, "Two texture samplers share the slot of '{}'", config.debugName);
         sampler = createSampler(mDevice, config);
       }
     }
   }
 
-  mShadowSampler = createSampler(mDevice, SamplerConfig{
-                                              .filter = VK_FILTER_LINEAR,
-                                              .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
-                                              .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
-                                              .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
-                                              .compare = true,
-                                              .debugName = "Sampler_ShadowReverseZ",
-                                          });
+  mSamplers[kShadowSamplerIndex] = createSampler(mDevice, SamplerConfig{
+                                                              .filter = VK_FILTER_LINEAR,
+                                                              .mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST,
+                                                              .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+                                                              .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+                                                              .compare = true,
+                                                              .debugName = "Sampler_ShadowReverseZ",
+                                                          });
 
-  NE_VERBOSE("Initialized SamplerManager: {} samplers created", mTextureSamplers.size() + 1);
+  NE_VERBOSE("Initialized SamplerManager: {} samplers created", mSamplers.size());
 }
 
 SamplerManager::~SamplerManager() {
-  for (VkSampler sampler : mTextureSamplers) {
+  for (VkSampler sampler : mSamplers) {
     vkDestroySampler(mDevice, sampler, nullptr);
   }
-  vkDestroySampler(mDevice, mShadowSampler, nullptr);
-  NE_VERBOSE("Destroyed SamplerManager: cleaned up {} samplers", mTextureSamplers.size() + 1);
+  NE_VERBOSE("Destroyed SamplerManager: cleaned up {} samplers", mSamplers.size());
 }
 
 } // namespace ne

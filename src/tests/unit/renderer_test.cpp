@@ -7,7 +7,9 @@
 #include "components/mesh_component.h"
 #include "components/transform_component.h"
 #include "core/ecs.h"
+#include "core/image_data.h"
 #include "core/material_data.h"
+#include "core/math/math_utils.h"
 #include "core/mesh_utils.h"
 #include "platform/window.h"
 #include "renderer/gpu_types.h"
@@ -19,6 +21,7 @@
 #include <GLFW/glfw3.h>
 
 #include <array>
+#include <cstring>
 #include <utility>
 
 namespace ne::test {
@@ -163,6 +166,38 @@ NE_TEST_CASE("renderer", "Frames Render Without Lights Or An Environment") {
   for (const auto& [entity, environment] : environments) {
     registry.addComponent<EnvironmentComponent>(entity, environment);
   }
+
+  NE_TEST_ASSERT(!ioContext.app->getWindow()->shouldClose(), "The window stayed open, so all three frames ran.");
+}
+
+// A two-color map made here, so the test needs no asset: the bake's six passes, and the sky drawn between BasicApp's
+// masked and blended draws
+NE_TEST_CASE("renderer", "Frames Render With An Environment Map") {
+  ImageData equirect{.width = 64, .height = 32, .channelType = ImageData::ChannelType::Float16, .srgb = false};
+  equirect.pixels.resize(equirect.getSizeInBytes());
+  for (uint32_t y = 0; y < equirect.height; ++y) {
+    const bool isSky = y < equirect.height / 2;
+    const std::array<uint16_t, 4> texel{math::floatToHalf(isSky ? 0.6f : 0.5f), math::floatToHalf(isSky ? 0.8f : 0.45f),
+                                        math::floatToHalf(isSky ? 1.0f : 0.4f), math::floatToHalf(1.0f)};
+    for (uint32_t x = 0; x < equirect.width; ++x) {
+      std::memcpy(equirect.pixels.data() + (static_cast<size_t>(y) * equirect.width + x) * sizeof(texel), texel.data(),
+                  sizeof(texel));
+    }
+  }
+  const uint32_t map = ioContext.app->getRenderer()->createEnvironmentMap(equirect, "Test_Environment");
+  NE_TEST_ASSERT(map != EnvironmentComponent::kNoMap, "The map baked into a cube.");
+
+  Registry& registry = *ioContext.app->getRegistry();
+  std::vector<Entity> environments;
+  registry.view<EnvironmentComponent>().each(
+      [&](Entity iEntity, const EnvironmentComponent&) { environments.push_back(iEntity); });
+  NE_TEST_ASSERT(environments.size() == 1, "BasicApp has one environment.");
+  EnvironmentComponent& environment = registry.getComponent<EnvironmentComponent>(environments[0]);
+  const EnvironmentComponent before = environment;
+  environment.map = map;
+  environment.mapIntensity = 100.0f;
+  ioContext.app->runForFrames(3);
+  environment = before;
 
   NE_TEST_ASSERT(!ioContext.app->getWindow()->shouldClose(), "The window stayed open, so all three frames ran.");
 }

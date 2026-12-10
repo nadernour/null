@@ -93,7 +93,7 @@ NE_TEST_CASE("math", "Float To Half") {
   NE_TEST_ASSERT(math::floatToHalf(1.0f) == 0x3C00, "One.");
   NE_TEST_ASSERT(math::floatToHalf(-2.0f) == 0xC000, "Minus two.");
   NE_TEST_ASSERT(math::floatToHalf(0.307f) == 0x34E9, "0.307 rounds to the nearest half.");
-  NE_TEST_ASSERT(math::floatToHalf(65504.0f) == 0x7BFF, "The largest half.");
+  NE_TEST_ASSERT(math::floatToHalf(math::kLargestHalf) == 0x7BFF, "The largest half.");
   NE_TEST_ASSERT(math::floatToHalf(65520.0f) == 0x7C00, "Halfway past the largest half rounds to infinity.");
   NE_TEST_ASSERT(math::floatToHalf(std::numeric_limits<float>::infinity()) == 0x7C00, "Infinity.");
   NE_TEST_ASSERT((math::floatToHalf(std::numeric_limits<float>::quiet_NaN()) & 0x7FFF) > 0x7C00, "NaN stays NaN.");
