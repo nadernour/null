@@ -1,7 +1,6 @@
 #pragma once
 
 #include "core/math/math.h"
-#include "platform/input_types.h"
 
 namespace ne {
 

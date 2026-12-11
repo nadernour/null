@@ -1,6 +1,7 @@
 #ifndef NE_BUILD_SHIPPING
 
 #include "tests/test_runner.h"
+#include "tests/temp_directory.h"
 #include "core/filesystem.h"
 #include "core/model_data.h"
 #include "importers/gltf_importer.h"
