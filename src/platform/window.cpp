@@ -10,7 +10,7 @@ Window::Window(int32_t iWidth, int32_t iHeight, const std::string& iName) {
   glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 
   mWindow = glfwCreateWindow(iWidth, iHeight, iName.c_str(), nullptr, nullptr);
-  NE_VERBOSE("Initialized GLFW and created window '{}' ({}x{})", iName, iWidth, iHeight);
+  NE_VERBOSE("Initialized GLFW and created window '%s' (%dx%d)", iName.c_str(), iWidth, iHeight);
 
   glfwSetWindowUserPointer(mWindow, this);
   glfwSetFramebufferSizeCallback(mWindow, framebufferResizeCallback);

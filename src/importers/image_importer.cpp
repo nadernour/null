@@ -30,7 +30,7 @@ std::optional<ImageData> image_importer::importFromFile(const std::string& iPath
   int channels = 0;
   stbi_uc* pixels = stbi_load(resolvedPath.c_str(), &width, &height, &channels, kChannels);
   if (!pixels) {
-    NE_WARN("ImageImporter: Failed to load image from file '{}': {}", resolvedPath, stbi_failure_reason());
+    NE_WARN("ImageImporter: Failed to load image from file '%s': %s", resolvedPath.c_str(), stbi_failure_reason());
     return std::nullopt;
   }
 
@@ -50,7 +50,7 @@ std::optional<ImageData> image_importer::importFromMemory(std::span<const uint8_
   int channels = 0;
   stbi_uc* pixels = stbi_load_from_memory(iData.data(), static_cast<int>(iData.size()), &width, &height, &channels, kChannels);
   if (!pixels) {
-    NE_WARN("ImageImporter: Failed to load image from memory: {}", stbi_failure_reason());
+    NE_WARN("ImageImporter: Failed to load image from memory: %s", stbi_failure_reason());
     return std::nullopt;
   }
 
@@ -67,7 +67,7 @@ std::optional<ImageData> image_importer::importHdrFromFile(const std::string& iP
   int channels = 0;
   float* pixels = stbi_loadf(resolvedPath.c_str(), &width, &height, &channels, kChannels);
   if (!pixels) {
-    NE_WARN("ImageImporter: Failed to load HDR image from file '{}': {}", resolvedPath, stbi_failure_reason());
+    NE_WARN("ImageImporter: Failed to load HDR image from file '%s': %s", resolvedPath.c_str(), stbi_failure_reason());
     return std::nullopt;
   }
 

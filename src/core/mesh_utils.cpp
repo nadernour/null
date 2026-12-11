@@ -244,7 +244,7 @@ bool generateTangents(SubmeshData& ioSubmesh) {
   };
   SMikkTSpaceContext context{.m_pInterface = &callbacks, .m_pUserData = &corners};
   if (!genTangSpaceDefault(&context)) {
-    NE_WARN("MeshUtils: MikkTSpace failed to generate tangents for a submesh of {} triangles", corners.indices.size() / 3);
+    NE_WARN("MeshUtils: MikkTSpace failed to generate tangents for a submesh of %zu triangles", corners.indices.size() / 3);
     return false;
   }
 

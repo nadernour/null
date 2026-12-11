@@ -3,6 +3,7 @@
 #include "tests/test_runner.h"
 #include "tests/temp_directory.h"
 #include "core/filesystem.h"
+#include "core/format.h"
 #include "core/model_data.h"
 #include "importers/gltf_importer.h"
 
@@ -12,7 +13,6 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
-#include <format>
 #include <fstream>
 
 namespace ne::test {
@@ -152,10 +152,10 @@ std::filesystem::path writeUnindexedGltf(const std::filesystem::path& iDirectory
   std::ofstream(iDirectory / "unindexed.bin", std::ios::binary)
       .write(reinterpret_cast<const char*>(iPositions.data()), static_cast<std::streamsize>(byteLength));
 
-  const std::string buffer = std::format(R"("buffers": [{{"uri": "unindexed.bin", "byteLength": {}}}],)", byteLength);
-  const std::string bufferView = std::format(R"("bufferViews": [{{"buffer": 0, "byteLength": {}}}],)", byteLength);
+  const std::string buffer = ne::format(R"("buffers": [{"uri": "unindexed.bin", "byteLength": %zu}],)", byteLength);
+  const std::string bufferView = ne::format(R"("bufferViews": [{"buffer": 0, "byteLength": %zu}],)", byteLength);
   const std::string accessor =
-      std::format(R"("accessors": [{{"bufferView": 0, "componentType": 5126, "count": {}, "type": "VEC3"}}])", iPositions.size());
+      ne::format(R"("accessors": [{"bufferView": 0, "componentType": 5126, "count": %zu, "type": "VEC3"}])", iPositions.size());
   std::ofstream(iDirectory / "unindexed.gltf")
       << R"({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],)"
       << R"("meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],)" << buffer << bufferView << accessor << "}";
@@ -177,7 +177,7 @@ NE_TEST_CASE("importer", "glTF Box: Node Matrix Hierarchy & Axis Conversion") {
   const Quat& rootRotation = model.nodes[0].localTransform.rotation;
   Quat negatedRoot(-rootRotation.x, -rootRotation.y, -rootRotation.z, -rootRotation.w);
   NE_TEST_ASSERT(rootRotation.equals(expectedRoot, 1e-4f) || negatedRoot.equals(expectedRoot, 1e-4f),
-                 "Root matrix must decompose to -90 deg about engine +Y: {}", rootRotation.toString());
+                 "Root matrix must decompose to -90 deg about engine +Y: %s", rootRotation.toString().c_str());
 
   NE_TEST_ASSERT(matchesGltfWorldPositions(model, rawGltfWorldPositions("models/Box.gltf")),
                  "Box world positions must equal glTF world positions with axes permuted.");
@@ -201,7 +201,7 @@ NE_TEST_CASE("importer", "glTF DamagedHelmet: Node TRS & Axis Conversion") {
   // glTF rotation (0.7071, 0, 0, 0.7071) is +90 deg about glTF +X, which is engine +Y (Left)
   Quat expected = Quat::angleAxis(math::radians(90.0f), Vec3::Left);
   NE_TEST_ASSERT(model.nodes[0].localTransform.rotation.equals(expected, 1e-4f),
-                 "Node rotation must be converted to engine axes: {}", model.nodes[0].localTransform.rotation.toString());
+                 "Node rotation must be converted to engine axes: %s", model.nodes[0].localTransform.rotation.toString().c_str());
 
   NE_TEST_ASSERT(matchesGltfWorldPositions(model, rawGltfWorldPositions("models/DamagedHelmet.glb")),
                  "Helmet world positions must equal glTF world positions with axes permuted.");
@@ -212,7 +212,7 @@ NE_TEST_CASE("importer", "glTF Box: A Material Of Factors Only") {
 
   NE_TEST_ASSERT(model.materials.size() == 1 && model.images.empty(), "Box has one material and no images.");
   const ModelMaterial& red = model.materials[0];
-  NE_TEST_ASSERT(red.name == "Red", "The material keeps its name, got '{}'.", red.name);
+  NE_TEST_ASSERT(red.name == "Red", "The material keeps its name, got '%s'.", red.name.c_str());
   NE_TEST_ASSERT(math::equals(red.params.baseColor.r, 0.8f) && red.params.baseColor.g == 0.0f && red.params.baseColor.b == 0.0f &&
                      red.params.baseColor.a == 1.0f,
                  "Base color is (0.8, 0, 0, 1).");
@@ -228,7 +228,7 @@ NE_TEST_CASE("importer", "glTF DamagedHelmet: Material & Color Space Per Use") {
   ModelData model = gltf_importer::importModel("models/DamagedHelmet.glb");
 
   NE_TEST_ASSERT(model.materials.size() == 1 && model.images.size() == 5,
-                 "Helmet has one material and five images, got {} and {}.", model.materials.size(), model.images.size());
+                 "Helmet has one material and five images, got %zu and %zu.", model.materials.size(), model.images.size());
   const ModelMaterial& material = model.materials[0];
   const auto hasImage = [&](const ModelTexture& iTexture, bool iSrgb) {
     return iTexture.image >= 0 && model.images[iTexture.image].srgb == iSrgb;
@@ -348,7 +348,7 @@ NE_TEST_CASE("importer", "glTF Flat Normals: Corners On One Flat Face Weld Back 
   NE_TEST_ASSERT(square.meshes.size() == 1, "The square imports.");
   const SubmeshData& submesh = square.meshes[0].submeshes[0];
   NE_TEST_ASSERT(submesh.positions.size() == 4 && submesh.indices.size() == 6,
-                 "Both triangles get the same face normal, so their shared corners weld: 4 vertices, got {}.",
+                 "Both triangles get the same face normal, so their shared corners weld: 4 vertices, got %zu.",
                  submesh.positions.size());
   NE_TEST_ASSERT(std::all_of(submesh.normals.begin(), submesh.normals.end(),
                              [](const Vec3& iNormal) { return iNormal.equals(Vec3::Forward); }),

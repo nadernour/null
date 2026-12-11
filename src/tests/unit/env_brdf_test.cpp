@@ -46,7 +46,7 @@ NE_TEST_CASE("env_brdf", "The Roughest Row Matches The Closed Form") {
     const float NdotV = texelCenter(x);
     const Vec2 ab = readTexel(x, y);
     const float expected = 1.0f - NdotV * std::log((1.0f + NdotV) / NdotV);
-    NE_TEST_ASSERT(math::equals(ab.x + ab.y, expected, 0.005f), "At NdotV {}, A + B is {}, expected {}", NdotV, ab.x + ab.y,
+    NE_TEST_ASSERT(math::equals(ab.x + ab.y, expected, 0.005f), "At NdotV %g, A + B is %g, expected %g", NdotV, ab.x + ab.y,
                    expected);
   }
 }
@@ -64,7 +64,7 @@ NE_TEST_CASE("env_brdf", "The Smoothest Row Reflects What Fresnel Says") {
       worstX = x;
     }
   }
-  NE_TEST_ASSERT(worstError <= 0.002f, "At NdotV {}, A or B is {} off Fresnel's share", texelCenter(worstX), worstError);
+  NE_TEST_ASSERT(worstError <= 0.002f, "At NdotV %g, A or B is %g off Fresnel's share", texelCenter(worstX), worstError);
 }
 
 NE_TEST_CASE("env_brdf", "No Texel Reflects More Than It Receives") {
@@ -77,8 +77,8 @@ NE_TEST_CASE("env_brdf", "No Texel Reflects More Than It Receives") {
       largestSum = math::max(largestSum, ab.x + ab.y);
     }
   }
-  NE_TEST_ASSERT(smallest >= 0.0f, "A texel holds {}", smallest);
-  NE_TEST_ASSERT(largestSum <= 1.005f, "A texel's A + B is {}", largestSum); // 1 plus sampling noise
+  NE_TEST_ASSERT(smallest >= 0.0f, "A texel holds %g", smallest);
+  NE_TEST_ASSERT(largestSum <= 1.005f, "A texel's A + B is %g", largestSum); // 1 plus sampling noise
 }
 
 } // namespace ne::test

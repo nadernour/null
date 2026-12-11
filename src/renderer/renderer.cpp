@@ -64,7 +64,7 @@ SceneView makeCameraView(const PrimaryCamera& iPrimary, float iAspectRatio, gpu:
 // The most samples, up to iRequested, that the scene targets support: a color and a depth attachment, and a color image
 // the resolve samples. Vulkan guarantees 1 and 4 for all three.
 VkSampleCountFlagBits findMsaaSamples(const VkPhysicalDeviceLimits& iLimits, uint32_t iRequested) {
-  NE_ASSERT(std::has_single_bit(iRequested), "MSAA samples must be a power of 2, not {}", iRequested);
+  NE_ASSERT(std::has_single_bit(iRequested), "MSAA samples must be a power of 2, not %u", iRequested);
   const VkSampleCountFlags supported =
       iLimits.framebufferColorSampleCounts & iLimits.framebufferDepthSampleCounts & iLimits.sampledImageColorSampleCounts;
   uint32_t samples = iRequested;
@@ -100,7 +100,7 @@ Renderer::Renderer(Window* iWindow, const Config& iConfig) : mWindow(iWindow) {
 
   mMsaaSamples = findMsaaSamples(mDevice->getPhysicalDeviceProperties().limits, iConfig.msaaSamples);
   if (static_cast<uint32_t>(mMsaaSamples) != iConfig.msaaSamples) {
-    NE_WARN("Renderer: {} MSAA samples unsupported; using {}", iConfig.msaaSamples, static_cast<uint32_t>(mMsaaSamples));
+    NE_WARN("Renderer: %u MSAA samples unsupported; using %u", iConfig.msaaSamples, static_cast<uint32_t>(mMsaaSamples));
   }
 
   mEnvironmentBaker = std::make_unique<EnvironmentBaker>(mDevice.get(), mResourceManager.get());
@@ -175,7 +175,7 @@ void Renderer::render(Registry& ioRegistry) {
     if (mSceneColorMsaaImage) {
       bindless.updateSampledImage(mSceneColorMsaaTextureIndex, mSceneColorMsaaImage->getImageView());
     }
-    NE_VERBOSE("Renderer: Scene targets resized to {}x{}", extent.width, extent.height);
+    NE_VERBOSE("Renderer: Scene targets resized to %ux%u", extent.width, extent.height);
   }
 
   // CPU-only work, so it runs before beginFrame's fence wait

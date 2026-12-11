@@ -33,13 +33,14 @@ EnvironmentBaker::~EnvironmentBaker() = default;
 
 uint32_t EnvironmentBaker::bakeCubemap(const ImageData& iEquirect, const std::string& iDebugName) {
   if (iEquirect.channelType != ImageData::ChannelType::Float16 || iEquirect.channels != 4 || iEquirect.width < 4) {
-    NE_ERROR("EnvironmentBaker: Environment map '{}' must be half-float RGBA and at least 4 texels wide; drawing no sky",
-             iDebugName);
+    NE_ERROR("EnvironmentBaker: Environment map '%s' must be half-float RGBA and at least 4 texels wide; drawing no sky",
+             iDebugName.c_str());
     return EnvironmentComponent::kNoMap;
   }
   BindlessManager& bindless = *mResourceManager->getBindlessManager();
   if (bindless.getRegisteredSampledImageCount() + 2 > bindless.getMaxSampledImages()) {
-    NE_ERROR("EnvironmentBaker: Environment map '{}' needs 2 bindless slots, which aren't left; drawing no sky", iDebugName);
+    NE_ERROR("EnvironmentBaker: Environment map '%s' needs 2 bindless slots, which aren't left; drawing no sky",
+             iDebugName.c_str());
     return EnvironmentComponent::kNoMap;
   }
 
@@ -99,7 +100,7 @@ uint32_t EnvironmentBaker::bakeCubemap(const ImageData& iEquirect, const std::st
   mDevice->endOneTimeCommand(commandBuffer);
 
   const uint32_t cubeIndex = bindless.registerSampledImage(cube->getImageView());
-  NE_VERBOSE("EnvironmentBaker: Environment map '{}' baked from {}x{} into a {}x{} cube", iDebugName, iEquirect.width,
+  NE_VERBOSE("EnvironmentBaker: Environment map '%s' baked from %ux%u into a %ux%u cube", iDebugName.c_str(), iEquirect.width,
              iEquirect.height, faceSize, faceSize);
   mCubemaps.push_back(std::move(cube));
   return cubeIndex;

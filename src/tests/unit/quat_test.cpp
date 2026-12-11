@@ -138,8 +138,8 @@ NE_TEST_CASE("quat", "Quat fromRotationMatrix Roundtrip") {
   for (const Quat& q : rotations) {
     Quat recovered = Quat::fromRotationMatrix(q.toMatrix());
     Quat negated(-recovered.x, -recovered.y, -recovered.z, -recovered.w);
-    NE_TEST_ASSERT(recovered.equals(q, 1e-4f) || negated.equals(q, 1e-4f), "fromRotationMatrix(q.toMatrix()) must equal +/-q: {}",
-                   q.toString());
+    NE_TEST_ASSERT(recovered.equals(q, 1e-4f) || negated.equals(q, 1e-4f), "fromRotationMatrix(q.toMatrix()) must equal +/-q: %s",
+                   q.toString().c_str());
   }
 }
 

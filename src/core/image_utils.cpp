@@ -50,7 +50,7 @@ ImageData generateMipChain(const ImageData& iImage) {
   NE_ASSERT(iImage.width > 0 && iImage.height > 0 && iImage.pixels.size() >= iImage.getLevelSizeInBytes(0),
             "Image needs pixels to build a mip chain");
   NE_ASSERT(iImage.channels == 4 && iImage.channelType == ImageData::ChannelType::Unorm8,
-            "Mip chains are built from RGBA8 images, got {} channels", iImage.channels);
+            "Mip chains are built from RGBA8 images, got %u channels", iImage.channels);
 
   ImageData chain{
       .width = iImage.width,

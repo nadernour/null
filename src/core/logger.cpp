@@ -1,9 +1,12 @@
 #include "core/logger.h"
+#include "core/format.h"
 #include "core/platform.h"
 
 #include <algorithm>
+#include <cstdarg>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -95,17 +98,13 @@ LogState& getLogState() {
   return *state;
 }
 
-} // namespace
-
-void Logger::init(bool iVerbose) { getLogState().verbose = iVerbose; }
-
 // Every line is flushed, so nothing is lost on a crash or abort()
-void Logger::write(LogLevel iLevel, const std::string& iMessage) {
+void write(Logger::LogLevel iLevel, const std::string& iMessage) {
   LogState& state = getLogState();
   const LogLevelStyle& style = kLogLevelStyles[static_cast<size_t>(iLevel)];
   const std::chrono::local_seconds now = localTimeNow(state.zone);
-  const bool toConsole = iLevel != LogLevel::Verbose || state.verbose;
-  const bool toStdout = iLevel <= LogLevel::Log;
+  const bool toConsole = iLevel != Logger::LogLevel::Verbose || state.verbose;
+  const bool toStdout = iLevel <= Logger::LogLevel::Log;
   std::string consoleLine;
   if (toConsole) {
     const bool useColor = toStdout ? state.colorStdout : state.colorStderr;
@@ -120,6 +119,18 @@ void Logger::write(LogLevel iLevel, const std::string& iMessage) {
     console << consoleLine << std::flush;
   }
   state.file << fileLine << std::flush;
+}
+
+} // namespace
+
+void Logger::init(bool iVerbose) { getLogState().verbose = iVerbose; }
+
+void Logger::log(LogLevel iLevel, const char* iFormat, ...) {
+  va_list args;
+  va_start(args, iFormat);
+  const std::string message = vformat(iFormat, args);
+  va_end(args);
+  write(iLevel, message);
 }
 
 } // namespace ne

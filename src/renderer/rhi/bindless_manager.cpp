@@ -72,7 +72,7 @@ BindlessManager::BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManag
   VK_CHECK(vkAllocateDescriptorSets(mDevice, &allocInfo, &mDescriptorSet));
   vk_utils::setDebugObjectName(mDevice, mDescriptorSet, "Bindless_DescriptorSet");
 
-  NE_VERBOSE("Initialized BindlessManager: {} samplers, {} max sampled images", samplerCount, mMaxSampledImages);
+  NE_VERBOSE("Initialized BindlessManager: %u samplers, %u max sampled images", samplerCount, mMaxSampledImages);
 }
 
 BindlessManager::~BindlessManager() {
@@ -99,7 +99,7 @@ uint32_t BindlessManager::registerSampledImage(VkImageView iImageView) {
 
 void BindlessManager::updateSampledImage(uint32_t iIndex, VkImageView iImageView) {
   NE_ASSERT(iImageView != VK_NULL_HANDLE, "ImageView must be valid to update a bindless slot");
-  NE_ASSERT(iIndex < mNextSampledImageIndex, "Bindless slot {} was never registered", iIndex);
+  NE_ASSERT(iIndex < mNextSampledImageIndex, "Bindless slot %u was never registered", iIndex);
   writeSampledImage(iIndex, iImageView);
 }
 

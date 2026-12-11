@@ -51,6 +51,10 @@ struct TestRegistrar {
 
 int runAllTests(Application& ioApp);
 
+// Logs a failed NE_TEST_ASSERT as one line
+void testFailed(const char* iCondition, const char* iFile, int iLine);
+void testFailed(const char* iCondition, const char* iFile, int iLine, const char* iFormat, ...) NE_PRINTF_FORMAT(4, 5);
+
 } // namespace ne::test
 
 #define NE_CONCAT_IMPL(a, b) a##b
@@ -70,10 +74,7 @@ int runAllTests(Application& ioApp);
       ioContext.passes++;                                                                                                        \
     } else {                                                                                                                     \
       ioContext.failures++;                                                                                                      \
-      std::string user_msg;                                                                                                      \
-      __VA_OPT__(user_msg = std::format(__VA_ARGS__);)                                                                           \
-      ne::Logger::log(ne::Logger::LogLevel::Error, "[TEST FAIL] {}\n  Condition: {}\n  File: {}\n  Line: {}", user_msg,          \
-                      #condition, __FILE__, __LINE__);                                                                           \
+      ::ne::test::testFailed(#condition, __FILE__, __LINE__ __VA_OPT__(, ) __VA_ARGS__);                                         \
       return;                                                                                                                    \
     }                                                                                                                            \
   } while (false)

@@ -22,18 +22,18 @@ Application::Application(const std::string& iAppName, uint32_t iWidth, uint32_t 
 
   mRegistry = std::make_unique<Registry>();
 
-  NE_VERBOSE("Engine Application '{}' initialized successfully.", mAppName);
+  NE_VERBOSE("Engine Application '%s' initialized successfully.", mAppName.c_str());
 }
 
 Application::~Application() {
-  NE_VERBOSE("Tearing down Engine Application '{}'...", mAppName);
+  NE_VERBOSE("Tearing down Engine Application '%s'...", mAppName.c_str());
 
   // Reverse order of creation
   mRegistry.reset();
   mRenderer.reset();
   mWindow.reset();
 
-  NE_VERBOSE("Engine Application '{}' destroyed successfully.", mAppName);
+  NE_VERBOSE("Engine Application '%s' destroyed successfully.", mAppName.c_str());
 }
 
 ResourceManager* Application::getResourceManager() const { return mRenderer->getResourceManager(); }
@@ -66,7 +66,7 @@ void Application::runForFrames(size_t iFrameCount) {
 }
 
 void Application::run() {
-  NE_LOG("{} Start!", mAppName);
+  NE_LOG("%s Start!", mAppName.c_str());
 
   // Started here so the first frame's delta does not include device creation and asset loading
   Time::init();
@@ -75,7 +75,7 @@ void Application::run() {
   }
 
   mRenderer->waitIdle();
-  NE_LOG("{} Done!", mAppName);
+  NE_LOG("%s Done!", mAppName.c_str());
 }
 
 } // namespace ne

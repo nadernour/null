@@ -53,7 +53,7 @@ ImGuiManager::ImGuiManager(Window* iWindow, Instance* iInstance, Device* iDevice
   initInfo.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
   initInfo.CheckVkResultFn = [](VkResult iResult) {
     if (iResult != VK_SUCCESS) {
-      NE_ERROR("ImGui Vulkan Error: {}", static_cast<int32_t>(iResult));
+      NE_ERROR("ImGui Vulkan Error: %d", static_cast<int32_t>(iResult));
     }
   };
 

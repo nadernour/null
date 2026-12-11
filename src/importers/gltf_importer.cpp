@@ -84,27 +84,28 @@ GltfDataPtr loadGltf(const std::string& iPath) {
   cgltf_result result = cgltf_parse_file(&options, iPath.c_str(), &parsed);
   GltfDataPtr data(parsed);
   if (result != cgltf_result_success) {
-    NE_ERROR("GltfImporter: Failed to parse glTF file {}: {}", iPath, resultToString(result));
+    NE_ERROR("GltfImporter: Failed to parse glTF file %s: %s", iPath.c_str(), resultToString(result));
     return nullptr;
   }
 
   for (cgltf_size i = 0; i < data->extensions_required_count; ++i) {
     if (!isSupportedExtension(data->extensions_required[i])) {
-      NE_ERROR("GltfImporter: glTF file {} requires {}, which the importer doesn't support", iPath, data->extensions_required[i]);
+      NE_ERROR("GltfImporter: glTF file %s requires %s, which the importer doesn't support", iPath.c_str(),
+               data->extensions_required[i]);
       return nullptr;
     }
   }
 
   result = cgltf_load_buffers(&options, data.get(), iPath.c_str());
   if (result != cgltf_result_success) {
-    NE_ERROR("GltfImporter: Failed to load buffers for glTF file {}: {}", iPath, resultToString(result));
+    NE_ERROR("GltfImporter: Failed to load buffers for glTF file %s: %s", iPath.c_str(), resultToString(result));
     return nullptr;
   }
 
   // Checks accessors against their buffers and indices against their primitive's vertex count, which needs the buffers loaded
   result = cgltf_validate(data.get());
   if (result != cgltf_result_success) {
-    NE_ERROR("GltfImporter: glTF file {} failed validation: {}", iPath, resultToString(result));
+    NE_ERROR("GltfImporter: glTF file %s failed validation: %s", iPath.c_str(), resultToString(result));
     return nullptr;
   }
   return data;
@@ -161,7 +162,7 @@ void generateFlatNormals(SubmeshData& ioSubmesh) {
 // instead, so the primitive still draws.
 std::optional<SubmeshData> importPrimitive(const cgltf_primitive& iPrimitive, const char* iMeshName, cgltf_size iPrimitiveIndex) {
   if (iPrimitive.type != cgltf_primitive_type_triangles) {
-    NE_WARN("GltfImporter: Skipped primitive {} of mesh '{}': only triangles are supported", iPrimitiveIndex, iMeshName);
+    NE_WARN("GltfImporter: Skipped primitive %zu of mesh '%s': only triangles are supported", iPrimitiveIndex, iMeshName);
     return std::nullopt;
   }
 
@@ -173,7 +174,7 @@ std::optional<SubmeshData> importPrimitive(const cgltf_primitive& iPrimitive, co
       continue;
     }
     if (!hasAllowedType(attribute)) {
-      NE_WARN("GltfImporter: Ignored {} of primitive {} of mesh '{}': glTF doesn't allow its type", attribute.name,
+      NE_WARN("GltfImporter: Ignored %s of primitive %zu of mesh '%s': glTF doesn't allow its type", attribute.name,
               iPrimitiveIndex, iMeshName);
       continue;
     }
@@ -198,11 +199,11 @@ std::optional<SubmeshData> importPrimitive(const cgltf_primitive& iPrimitive, co
     }
   }
   if (!isRead) {
-    NE_WARN("GltfImporter: Skipped primitive {} of mesh '{}': its vertex data can't be read", iPrimitiveIndex, iMeshName);
+    NE_WARN("GltfImporter: Skipped primitive %zu of mesh '%s': its vertex data can't be read", iPrimitiveIndex, iMeshName);
     return std::nullopt;
   }
   if (submesh.positions.empty()) {
-    NE_WARN("GltfImporter: Skipped primitive {} of mesh '{}': it has no usable POSITION", iPrimitiveIndex, iMeshName);
+    NE_WARN("GltfImporter: Skipped primitive %zu of mesh '%s': it has no usable POSITION", iPrimitiveIndex, iMeshName);
     return std::nullopt;
   }
   // glTF ignores the tangents of a primitive without normals, which gets flat normals instead
@@ -217,7 +218,7 @@ std::optional<SubmeshData> importPrimitive(const cgltf_primitive& iPrimitive, co
     const cgltf_size indexCount = iPrimitive.indices->count;
     submesh.indices.resize(indexCount);
     if (cgltf_accessor_unpack_indices(iPrimitive.indices, submesh.indices.data(), sizeof(uint32_t), indexCount) != indexCount) {
-      NE_WARN("GltfImporter: Skipped primitive {} of mesh '{}': its indices can't be read", iPrimitiveIndex, iMeshName);
+      NE_WARN("GltfImporter: Skipped primitive %zu of mesh '%s': its indices can't be read", iPrimitiveIndex, iMeshName);
       return std::nullopt;
     }
   } else {
@@ -229,8 +230,8 @@ std::optional<SubmeshData> importPrimitive(const cgltf_primitive& iPrimitive, co
 
   // glTF allows only whole triangles, which flat normals and MikkTSpace count on
   if (submesh.positions.size() < 3 || submesh.indices.size() < 3 || submesh.indices.size() % 3 != 0) {
-    NE_WARN("GltfImporter: Skipped primitive {} of mesh '{}': triangles need 3 or more vertices and a multiple of 3 indices, "
-            "it has {} and {}",
+    NE_WARN("GltfImporter: Skipped primitive %zu of mesh '%s': triangles need 3 or more vertices and a multiple of 3 indices, "
+            "it has %zu and %zu",
             iPrimitiveIndex, iMeshName, submesh.positions.size(), submesh.indices.size());
     return std::nullopt;
   }
@@ -261,21 +262,21 @@ std::optional<ImageData> decodeImage(const cgltf_image& iImage, cgltf_size iImag
   if (iImage.buffer_view) {
     const uint8_t* bytes = cgltf_buffer_view_data(iImage.buffer_view);
     if (!bytes) {
-      NE_WARN("GltfImporter: Image {} lies in a buffer that isn't loaded", iImageIndex);
+      NE_WARN("GltfImporter: Image %zu lies in a buffer that isn't loaded", iImageIndex);
       return std::nullopt;
     }
     return image_importer::importFromMemory({bytes, iImage.buffer_view->size});
   }
   if (!iImage.uri) {
-    NE_WARN("GltfImporter: Image {} has neither a buffer view nor a URI", iImageIndex);
+    NE_WARN("GltfImporter: Image %zu has neither a buffer view nor a URI", iImageIndex);
     return std::nullopt;
   }
   if (std::strncmp(iImage.uri, "data:", 5) == 0) {
-    NE_WARN("GltfImporter: Image {} is embedded as a data: URI, which the importer doesn't read", iImageIndex);
+    NE_WARN("GltfImporter: Image %zu is embedded as a data: URI, which the importer doesn't read", iImageIndex);
     return std::nullopt;
   }
   if (std::strstr(iImage.uri, "://")) {
-    NE_WARN("GltfImporter: Image {} is at {}; only local files are read", iImageIndex, iImage.uri);
+    NE_WARN("GltfImporter: Image %zu is at %s; only local files are read", iImageIndex, iImage.uri);
     return std::nullopt;
   }
 
@@ -415,16 +416,16 @@ ModelTexture ModelBuilder::importTexture(const cgltf_texture_view& iView, bool i
   }
   // KHR_texture_basisu and EXT_texture_webp keep their images apart, so a texture with only those has no image here
   if (!iView.texture->image) {
-    NE_WARN("GltfImporter: Dropped the {} texture of material '{}': it has no PNG or JPEG image", iSlot, iMaterialName);
+    NE_WARN("GltfImporter: Dropped the %s texture of material '%s': it has no PNG or JPEG image", iSlot, iMaterialName);
     return texture;
   }
   if (iView.texcoord != 0) {
-    NE_WARN("GltfImporter: Dropped the {} texture of material '{}': it uses TEXCOORD_{}, and only TEXCOORD_0 is imported", iSlot,
+    NE_WARN("GltfImporter: Dropped the %s texture of material '%s': it uses TEXCOORD_%d, and only TEXCOORD_0 is imported", iSlot,
             iMaterialName, iView.texcoord);
     return texture;
   }
   if (iView.has_transform) {
-    NE_WARN("GltfImporter: Ignored the KHR_texture_transform of the {} texture of material '{}'", iSlot, iMaterialName);
+    NE_WARN("GltfImporter: Ignored the KHR_texture_transform of the %s texture of material '%s'", iSlot, iMaterialName);
   }
 
   // A texture without a sampler keeps glTF's defaults: repeat and linear
@@ -435,7 +436,7 @@ ModelTexture ModelBuilder::importTexture(const cgltf_texture_view& iView, bool i
   }
   texture.image = useImage(*iView.texture->image, iSrgb);
   if (texture.image < 0) {
-    NE_WARN("GltfImporter: Dropped the {} texture of material '{}': its image can't be decoded", iSlot, iMaterialName);
+    NE_WARN("GltfImporter: Dropped the %s texture of material '%s': its image can't be decoded", iSlot, iMaterialName);
   }
   return texture;
 }
@@ -525,7 +526,7 @@ ModelData importModel(const std::string& iPath) {
 
   ModelData model = ModelBuilder(*data, std::filesystem::path(fullPath).parent_path()).build();
   model.name = iPath;
-  NE_LOG("GltfImporter: Imported {}: {} nodes, {} meshes, {} materials, {} images", fullPath, model.nodes.size(),
+  NE_LOG("GltfImporter: Imported %s: %zu nodes, %zu meshes, %zu materials, %zu images", fullPath.c_str(), model.nodes.size(),
          model.meshes.size(), model.materials.size(), model.images.size());
   return model;
 }

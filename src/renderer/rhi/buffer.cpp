@@ -113,15 +113,17 @@ Buffer::Buffer(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConf
     vk_utils::setDebugObjectName(mDevice->getDevice(), mBuffer, mConfig.debugName);
   }
 
-  NE_VERBOSE("Allocated Buffer{}: Size: {} (Allocated: {}) | Usage: [{}] | MemoryUsage: [{}] | Type: [{}]",
-             mConfig.debugName.empty() ? "" : " '" + mConfig.debugName + "'", vk_utils::formatBytes(mConfig.size),
-             vk_utils::formatBytes(allocation.allocatedSize), bufferUsageToString(mConfig.usage),
-             memoryUsageToString(mConfig.memoryUsage), memoryPropertiesToString(allocation.memoryProperties));
+  NE_VERBOSE("Allocated Buffer%s: Size: %s (Allocated: %s) | Usage: [%s] | MemoryUsage: [%s] | Type: [%s]",
+             (mConfig.debugName.empty() ? "" : " '" + mConfig.debugName + "'").c_str(),
+             vk_utils::formatBytes(mConfig.size).c_str(), vk_utils::formatBytes(allocation.allocatedSize).c_str(),
+             bufferUsageToString(mConfig.usage).c_str(), memoryUsageToString(mConfig.memoryUsage).c_str(),
+             memoryPropertiesToString(allocation.memoryProperties).c_str());
 }
 
 Buffer::~Buffer() {
-  NE_VERBOSE("Destroyed Buffer{}: Size: {} | Usage: [{}]", mConfig.debugName.empty() ? "" : " '" + mConfig.debugName + "'",
-             vk_utils::formatBytes(mConfig.size), bufferUsageToString(mConfig.usage));
+  NE_VERBOSE("Destroyed Buffer%s: Size: %s | Usage: [%s]",
+             (mConfig.debugName.empty() ? "" : " '" + mConfig.debugName + "'").c_str(),
+             vk_utils::formatBytes(mConfig.size).c_str(), bufferUsageToString(mConfig.usage).c_str());
   mDevice->getMemoryAllocator()->destroyBuffer(mBuffer, mAllocation);
 }
 

@@ -1,10 +1,10 @@
 #include "renderer/rhi/sampler_manager.h"
 #include "core/assert.h"
+#include "core/format.h"
 #include "core/logger.h"
 #include "renderer/rhi/device.h"
 #include "renderer/rhi/utils.h"
 
-#include <format>
 #include <string>
 
 namespace ne {
@@ -52,7 +52,7 @@ SamplerConfig makeTextureSamplerConfig(const TextureSampler& iSampler) {
       .addressModeU = toAddressMode(iSampler.wrapU),
       .addressModeV = toAddressMode(iSampler.wrapV),
       .anisotropic = isLinear,
-      .debugName = std::format("Sampler_{}_{}_{}", toString(iSampler.filter), toString(iSampler.wrapU), toString(iSampler.wrapV)),
+      .debugName = ne::format("Sampler_%s_%s_%s", toString(iSampler.filter), toString(iSampler.wrapU), toString(iSampler.wrapV)),
   };
 }
 
@@ -91,7 +91,7 @@ SamplerManager::SamplerManager(Device* iDevice) : mDevice(iDevice->getDevice()) 
         const TextureSampler settings{.filter = filter, .wrapU = wrapU, .wrapV = wrapV};
         const SamplerConfig config = makeTextureSamplerConfig(settings);
         VkSampler& sampler = mSamplers[getTextureSamplerIndex(settings)];
-        NE_ASSERT(sampler == VK_NULL_HANDLE, "Two texture samplers share the slot of '{}'", config.debugName);
+        NE_ASSERT(sampler == VK_NULL_HANDLE, "Two texture samplers share the slot of '%s'", config.debugName.c_str());
         sampler = createSampler(mDevice, config);
       }
     }
@@ -106,14 +106,14 @@ SamplerManager::SamplerManager(Device* iDevice) : mDevice(iDevice->getDevice()) 
                                                               .debugName = "Sampler_ShadowReverseZ",
                                                           });
 
-  NE_VERBOSE("Initialized SamplerManager: {} samplers created", mSamplers.size());
+  NE_VERBOSE("Initialized SamplerManager: %zu samplers created", mSamplers.size());
 }
 
 SamplerManager::~SamplerManager() {
   for (VkSampler sampler : mSamplers) {
     vkDestroySampler(mDevice, sampler, nullptr);
   }
-  NE_VERBOSE("Destroyed SamplerManager: cleaned up {} samplers", mSamplers.size());
+  NE_VERBOSE("Destroyed SamplerManager: cleaned up %zu samplers", mSamplers.size());
 }
 
 } // namespace ne

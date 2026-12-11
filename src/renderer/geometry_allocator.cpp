@@ -29,8 +29,8 @@ GeometryAllocator::GeometryAllocator(Device* iDevice, VkDeviceSize iVertexPoolSi
   };
   mIndexBuffer = std::make_unique<Buffer>(iDevice, indexConfig);
 
-  NE_VERBOSE("Initialized GeometryAllocator: Vertex pool size: {}, Index pool size: {}", vk_utils::formatBytes(iVertexPoolSize),
-             vk_utils::formatBytes(iIndexPoolSize));
+  NE_VERBOSE("Initialized GeometryAllocator: Vertex pool size: %s, Index pool size: %s",
+             vk_utils::formatBytes(iVertexPoolSize).c_str(), vk_utils::formatBytes(iIndexPoolSize).c_str());
 }
 
 GeometryAllocator::~GeometryAllocator() = default;
@@ -46,10 +46,10 @@ std::optional<Mesh> GeometryAllocator::stageMesh(StagingManager& iStagingManager
   const VkDeviceSize vertexSize = vertexCount * sizeof(gpu::Vertex);
   const VkDeviceSize indexSize = indexCount * sizeof(uint32_t);
   if (!mVertexBuffer->canUpload(vertexSize) || !mIndexBuffer->canUpload(indexSize)) {
-    NE_ERROR("GeometryAllocator: Mesh needs {} of vertex and {} of index pool space, but only {} and {} are left",
-             vk_utils::formatBytes(vertexSize), vk_utils::formatBytes(indexSize),
-             vk_utils::formatBytes(mVertexBuffer->getConfig().size - mVertexBuffer->getUploadOffset()),
-             vk_utils::formatBytes(mIndexBuffer->getConfig().size - mIndexBuffer->getUploadOffset()));
+    NE_ERROR("GeometryAllocator: Mesh needs %s of vertex and %s of index pool space, but only %s and %s are left",
+             vk_utils::formatBytes(vertexSize).c_str(), vk_utils::formatBytes(indexSize).c_str(),
+             (vk_utils::formatBytes(mVertexBuffer->getConfig().size - mVertexBuffer->getUploadOffset())).c_str(),
+             (vk_utils::formatBytes(mIndexBuffer->getConfig().size - mIndexBuffer->getUploadOffset())).c_str());
     return std::nullopt;
   }
 
@@ -88,12 +88,14 @@ std::optional<Mesh> GeometryAllocator::stageMesh(StagingManager& iStagingManager
     indices.insert(indices.end(), submesh.indices.begin(), submesh.indices.end());
   }
 
-  NE_VERBOSE("Allocated geometry: vertex size: {}, index size: {} | "
-             "Pool occupancy: vertex={}/{} ({:.2f}%), index={}/{} ({:.2f}%)",
-             vk_utils::formatBytes(vertexSize), vk_utils::formatBytes(indexSize),
-             vk_utils::formatBytes(mVertexBuffer->getUploadOffset()), vk_utils::formatBytes(mVertexBuffer->getConfig().size),
+  NE_VERBOSE("Allocated geometry: vertex size: %s, index size: %s | "
+             "Pool occupancy: vertex=%s/%s (%.2f%%), index=%s/%s (%.2f%%)",
+             vk_utils::formatBytes(vertexSize).c_str(), vk_utils::formatBytes(indexSize).c_str(),
+             (vk_utils::formatBytes(mVertexBuffer->getUploadOffset())).c_str(),
+             (vk_utils::formatBytes(mVertexBuffer->getConfig().size)).c_str(),
              (static_cast<double>(mVertexBuffer->getUploadOffset()) / mVertexBuffer->getConfig().size) * 100.0,
-             vk_utils::formatBytes(mIndexBuffer->getUploadOffset()), vk_utils::formatBytes(mIndexBuffer->getConfig().size),
+             (vk_utils::formatBytes(mIndexBuffer->getUploadOffset())).c_str(),
+             (vk_utils::formatBytes(mIndexBuffer->getConfig().size)).c_str(),
              (static_cast<double>(mIndexBuffer->getUploadOffset()) / mIndexBuffer->getConfig().size) * 100.0);
 
   iStagingManager.stageBufferCopy(mVertexBuffer->getBuffer(), vertices.data(), vertexSize, vertexOffset);

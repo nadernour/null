@@ -18,7 +18,6 @@
 #include "renderer/renderer.h"
 #include "renderer/resource_manager.h"
 #include "scene/prefab.h"
-#include <format>
 
 namespace ne {
 

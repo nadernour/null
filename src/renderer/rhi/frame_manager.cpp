@@ -1,5 +1,6 @@
 #include "renderer/rhi/frame_manager.h"
 #include "core/assert.h"
+#include "core/format.h"
 #include "core/logger.h"
 #include "platform/window.h"
 #include "renderer/rhi/device.h"
@@ -10,7 +11,6 @@
 // std
 #include <algorithm>
 #include <cstring>
-#include <format>
 
 namespace ne {
 
@@ -76,14 +76,14 @@ void FrameManager::createFramesResources() {
     VK_CHECK(vkCreateFence(mDevice->getDevice(), &fenceCreateInfo, nullptr, &mFrames[i].drawFence));
 
     mFrames[i].uploadAllocator =
-        std::make_unique<UploadAllocator>(mDevice, vk_utils::kUploadBlockSize, std::format("Upload_Frame_{}", i));
+        std::make_unique<UploadAllocator>(mDevice, vk_utils::kUploadBlockSize, ne::format("Upload_Frame_%zu", i));
 
-    vk_utils::setDebugObjectName(mDevice->getDevice(), mFrames[i].commandPool, std::format("Frame_CommandPool_{}", i).c_str());
+    vk_utils::setDebugObjectName(mDevice->getDevice(), mFrames[i].commandPool, ne::format("Frame_CommandPool_%zu", i).c_str());
     vk_utils::setDebugObjectName(mDevice->getDevice(), mFrames[i].commandBuffer,
-                                 std::format("Frame_CommandBuffer_{}", i).c_str());
+                                 ne::format("Frame_CommandBuffer_%zu", i).c_str());
     vk_utils::setDebugObjectName(mDevice->getDevice(), mFrames[i].imageAcquiredSemaphore,
-                                 std::format("ImageAcquired_Semaphore_{}", i).c_str());
-    vk_utils::setDebugObjectName(mDevice->getDevice(), mFrames[i].drawFence, std::format("Draw_Fence_{}", i).c_str());
+                                 ne::format("ImageAcquired_Semaphore_%zu", i).c_str());
+    vk_utils::setDebugObjectName(mDevice->getDevice(), mFrames[i].drawFence, ne::format("Draw_Fence_%zu", i).c_str());
   }
 }
 

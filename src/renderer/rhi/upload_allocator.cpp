@@ -1,10 +1,10 @@
 #include "renderer/rhi/upload_allocator.h"
 #include "core/assert.h"
+#include "core/format.h"
 #include "core/math/math_utils.h"
 #include "renderer/rhi/device.h"
 
 // std
-#include <format>
 
 namespace ne {
 
@@ -43,7 +43,7 @@ std::unique_ptr<Buffer> UploadAllocator::createBlock(VkDeviceSize iSize) {
       .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT,
       .memoryUsage = MemoryUsage::Upload,
-      .debugName = std::format("{}_Block_{}", mDebugName, mBlocks.size()),
+      .debugName = ne::format("%s_Block_%zu", mDebugName.c_str(), mBlocks.size()),
   };
   return std::make_unique<Buffer>(mDevice, config);
 }

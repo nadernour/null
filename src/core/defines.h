@@ -10,3 +10,10 @@
 #include <cstdlib>
 #define NE_BREAK() std::abort()
 #endif
+
+// GCC and Clang check calls like printf; MSVC checks them only under /analyze
+#if defined(__GNUC__) || defined(__clang__)
+#define NE_PRINTF_FORMAT(formatIndex, firstArg) __attribute__((format(printf, formatIndex, firstArg)))
+#else
+#define NE_PRINTF_FORMAT(formatIndex, firstArg)
+#endif

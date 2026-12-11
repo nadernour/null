@@ -12,7 +12,7 @@ NE_TEST_CASE("mesh", "Box Tangents Point Toward +u, Their Bitangents Up The Imag
   SubmeshData box = mesh_utils::createBoxMeshData().submeshes[0];
   NE_TEST_ASSERT(mesh_utils::generateTangents(box), "A box has normals and UVs, so it gets tangents.");
   NE_TEST_ASSERT(box.positions.size() == 24 && box.tangents.size() == 24 && box.indices.size() == 36,
-                 "Welding merges the 36 corners back into the box's 24 vertices, got {}.", box.positions.size());
+                 "Welding merges the 36 corners back into the box's 24 vertices, got %zu.", box.positions.size());
 
   bool isFrame = true;
   for (size_t v = 0; v < box.positions.size(); ++v) {

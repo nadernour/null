@@ -5,6 +5,7 @@
 #include "components/transform_component.h"
 #include "core/assert.h"
 #include "core/ecs.h"
+#include "core/format.h"
 #include "core/material_data.h"
 #include "core/math/math_utils.h"
 #include "renderer/geometry_allocator.h"
@@ -21,7 +22,6 @@
 
 // std
 #include <algorithm>
-#include <format>
 #include <optional>
 
 namespace ne {
@@ -77,7 +77,7 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
     const char* fragmentEntry = !isMasked ? "fragMain" : msaa ? "fragMainMaskedAlphaToCoverage" : "fragMainMasked";
     const Pipeline::Config config{
         .shader = {.name = vk_utils::kSceneShader, .fragmentEntry = fragmentEntry},
-        .debugName = std::format("Scene_{}", toString(alphaMode)),
+        .debugName = ne::format("Scene_%s", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .colorAttachmentFormat = iColorFormat,
         .depth = {.format = iDepthFormat, .mode = isBlended ? Pipeline::DepthMode::ReadOnly : Pipeline::DepthMode::ReadWrite},
@@ -96,7 +96,7 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
     }
     const Pipeline::Config config{
         .shader = {.name = vk_utils::kSceneShader, .fragmentEntry = alphaMode == AlphaMode::Mask ? "fragShadowMasked" : ""},
-        .debugName = std::format("Shadow_{}", toString(alphaMode)),
+        .debugName = ne::format("Shadow_%s", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .depth = {.format = iDepthFormat, .biasSlope = ShadowCascades::kDepthBiasSlope, .clamp = true},
     };

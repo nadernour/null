@@ -48,10 +48,10 @@ NE_TEST_CASE("image", "Mip Chain Layout") {
   ImageData chain = image_utils::generateMipChain(image);
 
   NE_TEST_ASSERT(!chain.srgb, "The chain keeps the source color space.");
-  NE_TEST_ASSERT(chain.mipLevels == 3, "5x3 chains to 2x1 and 1x1, got {} levels.", chain.mipLevels);
+  NE_TEST_ASSERT(chain.mipLevels == 3, "5x3 chains to 2x1 and 1x1, got %u levels.", chain.mipLevels);
   NE_TEST_ASSERT(chain.getLevelSizeInBytes(1) == 2 * 1 * 4, "Level 1 is 2x1.");
   NE_TEST_ASSERT(chain.getLevelSizeInBytes(2) == 1 * 1 * 4, "Level 2 is 1x1.");
-  NE_TEST_ASSERT(chain.getSizeInBytes() == (15 + 2 + 1) * 4, "Levels are packed back to back, got {} bytes.",
+  NE_TEST_ASSERT(chain.getSizeInBytes() == (15 + 2 + 1) * 4, "Levels are packed back to back, got %zu bytes.",
                  chain.getSizeInBytes());
   NE_TEST_ASSERT(std::memcmp(chain.pixels.data(), image.pixels.data(), texels.size()) == 0, "Level 0 is copied unchanged.");
 }
@@ -69,9 +69,9 @@ NE_TEST_CASE("image", "sRGB Mips Average In Linear Light") {
   const uint8_t* unormTexel = getLevelPixels(unormChain, 2);
   const uint8_t* srgbTexel = getLevelPixels(srgbChain, 2);
 
-  NE_TEST_ASSERT(isWithinOne(unormTexel[0], 128), "UNORM averages stored values: expected 128, got {}.", unormTexel[0]);
+  NE_TEST_ASSERT(isWithinOne(unormTexel[0], 128), "UNORM averages stored values: expected 128, got %u.", unormTexel[0]);
   // Linear 0.5 encodes to 188; averaging the stored sRGB values would give 128 and darken distant textures
-  NE_TEST_ASSERT(isWithinOne(srgbTexel[0], 188), "sRGB averages in linear light: expected 188, got {}.", srgbTexel[0]);
+  NE_TEST_ASSERT(isWithinOne(srgbTexel[0], 188), "sRGB averages in linear light: expected 188, got %u.", srgbTexel[0]);
   NE_TEST_ASSERT(unormTexel[3] == 255 && srgbTexel[3] == 255, "Alpha is averaged as stored, so opaque stays opaque.");
 }
 
@@ -88,7 +88,7 @@ NE_TEST_CASE("image", "Constant Image Stays Constant") {
     for (size_t i = 0; i < chain.getSizeInBytes(); ++i) {
       isConstant = isConstant && chain.pixels[i] == color[i % 4];
     }
-    NE_TEST_ASSERT(isConstant, "Every {} level keeps the source color.", srgb ? "sRGB" : "UNORM");
+    NE_TEST_ASSERT(isConstant, "Every %s level keeps the source color.", srgb ? "sRGB" : "UNORM");
   }
 }
 
@@ -98,7 +98,7 @@ NE_TEST_CASE("image", "Odd Sizes Keep Every Texel") {
   ImageData chain = image_utils::generateMipChain(image);
   const uint8_t* texel = getLevelPixels(chain, 1);
 
-  NE_TEST_ASSERT(texel[0] == 85, "Each texel weighs a third: expected 85, got {}.", texel[0]);
+  NE_TEST_ASSERT(texel[0] == 85, "Each texel weighs a third: expected 85, got %u.", texel[0]);
 }
 
 } // namespace ne::test

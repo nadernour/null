@@ -3,12 +3,12 @@
 #include "components/name_component.h"
 #include "components/transform_component.h"
 #include "core/assert.h"
+#include "core/format.h"
 #include "renderer/mesh.h"
 #include "renderer/resource_manager.h"
 #include "scene/transform_system.h"
 
 // std
-#include <format>
 #include <span>
 
 namespace ne {
@@ -18,8 +18,8 @@ namespace {
 // iTextureIds holds the texture made from each of the model's images, which iMaterial's slots index
 MaterialData toMaterialData(const ModelMaterial& iMaterial, std::span<const uint32_t> iTextureIds) {
   const auto toSlot = [&](const ModelTexture& iTexture) {
-    NE_ASSERT(iTexture.image < static_cast<int32_t>(iTextureIds.size()), "Material '{}' uses image {} of a model with {} images",
-              iMaterial.name, iTexture.image, iTextureIds.size());
+    NE_ASSERT(iTexture.image < static_cast<int32_t>(iTextureIds.size()), "Material '%s' uses image %d of a model with %zu images",
+              iMaterial.name.c_str(), iTexture.image, iTextureIds.size());
     if (iTexture.image < 0) {
       return TextureSlot{};
     }
@@ -43,7 +43,7 @@ Prefab::Prefab(ResourceManager& ioResourceManager, const ModelData& iModelData)
   std::vector<uint32_t> textureIds;
   textureIds.reserve(iModelData.images.size());
   for (size_t i = 0; i < iModelData.images.size(); ++i) {
-    textureIds.push_back(ioResourceManager.createTexture(iModelData.images[i], std::format("{}_Image{}", mName, i)));
+    textureIds.push_back(ioResourceManager.createTexture(iModelData.images[i], ne::format("%s_Image%zu", mName.c_str(), i)));
   }
 
   std::vector<std::shared_ptr<Material>> materials;

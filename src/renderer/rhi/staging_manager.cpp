@@ -9,6 +9,7 @@
 
 #include <vulkan/utility/vk_format_utils.h>
 
+#include <cinttypes>
 #include <cstring>
 
 namespace ne {
@@ -34,7 +35,8 @@ StagingManager::StagingManager(Device* iDevice) : mDevice(iDevice) {
   };
   mStagingBuffer = std::make_unique<Buffer>(mDevice, stagingConfig);
 
-  NE_VERBOSE("Initialized StagingManager: Staging Arena Size: {}", vk_utils::formatBytes(mStagingBuffer->getConfig().size));
+  NE_VERBOSE("Initialized StagingManager: Staging Arena Size: %s",
+             (vk_utils::formatBytes(mStagingBuffer->getConfig().size)).c_str());
 }
 
 StagingManager::~StagingManager() {
@@ -72,8 +74,8 @@ void StagingManager::stageBufferCopy(VkBuffer iDstBuffer, const void* iData, VkD
 
   // Larger than the whole staging buffer: upload through a temporary buffer
   if (iSize > mStagingBuffer->getConfig().size) {
-    NE_VERBOSE("StagingManager: Staging buffer copy of size {} exceeds capacity {}. Using transient staging buffer.",
-               vk_utils::formatBytes(iSize), vk_utils::formatBytes(mStagingBuffer->getConfig().size));
+    NE_VERBOSE("StagingManager: Staging buffer copy of size %s exceeds capacity %s. Using transient staging buffer.",
+               vk_utils::formatBytes(iSize).c_str(), (vk_utils::formatBytes(mStagingBuffer->getConfig().size)).c_str());
     if (hasPendingUploads()) {
       flushBatch();
     }
@@ -112,13 +114,13 @@ void StagingManager::stageImageUpload(Image& iDstImage, const void* iPixelData, 
   for (uint32_t level = 0; level < iDstImage.getConfig().mipLevels; ++level) {
     chainSize += getLevelSize(iDstImage.getConfig(), level);
   }
-  NE_ASSERT(iSize == chainSize, "Image upload of {} bytes must hold all {} mip levels ({} bytes)", iSize,
+  NE_ASSERT(iSize == chainSize, "Image upload of %" PRIu64 " bytes must hold all %u mip levels (%" PRIu64 " bytes)", iSize,
             iDstImage.getConfig().mipLevels, chainSize);
 
   // Larger than the whole staging buffer: upload through a temporary buffer
   if (iSize > mStagingBuffer->getConfig().size) {
-    NE_VERBOSE("StagingManager: Staging image upload of size {} exceeds capacity {}. Using transient staging buffer.",
-               vk_utils::formatBytes(iSize), vk_utils::formatBytes(mStagingBuffer->getConfig().size));
+    NE_VERBOSE("StagingManager: Staging image upload of size %s exceeds capacity %s. Using transient staging buffer.",
+               vk_utils::formatBytes(iSize).c_str(), (vk_utils::formatBytes(mStagingBuffer->getConfig().size)).c_str());
     if (hasPendingUploads()) {
       flushBatch();
     }

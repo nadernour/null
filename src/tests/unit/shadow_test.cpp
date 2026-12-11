@@ -82,7 +82,7 @@ NE_TEST_CASE("shadows", "Cascade Splits Rise To The Shadow Distance") {
   NE_TEST_ASSERT(cascades.has_value(), "The camera sees 60 m of shadows.");
   const std::array expected{3.411f, 7.970f, 18.703f, 60.0f};
   for (uint32_t i = 0; i < ShadowCascades::kCount; ++i) {
-    NE_TEST_ASSERT(math::equals(cascades->splitDepths[i], expected[i], 1e-3f), "Cascade {} ends at {} m, got {}.", i, expected[i],
+    NE_TEST_ASSERT(math::equals(cascades->splitDepths[i], expected[i], 1e-3f), "Cascade %u ends at %g m, got %g.", i, expected[i],
                    cascades->splitDepths[i]);
   }
 
@@ -133,8 +133,8 @@ NE_TEST_CASE("shadows", "Cascades Keep World Points On Their Texels As The Camer
       const float distance =
           texelSpotDistance(spotInTexel(*start, i, point, resolution), spotInTexel(*moved, i, point, resolution));
       NE_TEST_ASSERT(distance < 2e-3f,
-                     "Moving the camera by {} keeps the point's spot in cascade {}'s texel, but it moved {} texels.",
-                     move.toString(), i, distance);
+                     "Moving the camera by %s keeps the point's spot in cascade %u's texel, but it moved %g texels.",
+                     move.toString().c_str(), i, distance);
     }
   }
 
@@ -155,8 +155,8 @@ NE_TEST_CASE("shadows", "A Cascade's Depth Falls Along The Light's Direction") {
     const float depth = (viewProj * Vec4(point, 1.0f)).z;
     const float farther = (viewProj * Vec4(point + kSunWorld[0].xyz(), 1.0f)).z;
     const float aside = (viewProj * Vec4(point + kSunWorld[1].xyz() + kSunWorld[2].xyz(), 1.0f)).z;
-    NE_TEST_ASSERT(farther < depth, "In cascade {}, a point 1 m farther along the light has a smaller depth.", i);
-    NE_TEST_ASSERT(math::equals(aside, depth, 1e-5f), "In cascade {}, moving across the light keeps the depth.", i);
+    NE_TEST_ASSERT(farther < depth, "In cascade %u, a point 1 m farther along the light has a smaller depth.", i);
+    NE_TEST_ASSERT(math::equals(aside, depth, 1e-5f), "In cascade %u, moving across the light keeps the depth.", i);
   }
 }
 

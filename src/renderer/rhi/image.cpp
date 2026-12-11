@@ -1,5 +1,6 @@
 #include "renderer/rhi/image.h"
 #include "core/assert.h"
+#include "core/format.h"
 #include "core/logger.h"
 #include "renderer/rhi/device.h"
 #include "renderer/rhi/memory_allocator.h"
@@ -67,13 +68,15 @@ Image::Image(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConfig
     vk_utils::setDebugObjectName(mDevice->getDevice(), mImage, mConfig.debugName);
     vk_utils::setDebugObjectName(mDevice->getDevice(), mImageView, mConfig.debugName + "_View");
     for (uint32_t face = 0; face < 6 && mFaceViews[face] != VK_NULL_HANDLE; ++face) {
-      vk_utils::setDebugObjectName(mDevice->getDevice(), mFaceViews[face], std::format("{}_Face{}", mConfig.debugName, face));
+      vk_utils::setDebugObjectName(mDevice->getDevice(), mFaceViews[face],
+                                   ne::format("%s_Face%u", mConfig.debugName.c_str(), face));
     }
   }
 
-  NE_VERBOSE("Allocated Image{}: Extent {}x{}{} | Format: {} | Samples: {}",
-             mConfig.debugName.empty() ? "" : std::format(" '{}'", mConfig.debugName), mConfig.width, mConfig.height,
-             mConfig.cube ? " x 6 (cube)" : "", string_VkFormat(mConfig.format), static_cast<uint32_t>(mConfig.samples));
+  NE_VERBOSE("Allocated Image%s: Extent %ux%u%s | Format: %s | Samples: %u",
+             (mConfig.debugName.empty() ? "" : ne::format(" '%s'", mConfig.debugName.c_str())).c_str(), mConfig.width,
+             mConfig.height, mConfig.cube ? " x 6 (cube)" : "", string_VkFormat(mConfig.format),
+             static_cast<uint32_t>(mConfig.samples));
 }
 
 Image::~Image() {

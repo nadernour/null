@@ -1,6 +1,7 @@
 #include "renderer/rhi/pipeline.h"
 #include "core/assert.h"
 #include "core/filesystem.h"
+#include "core/format.h"
 #include "core/platform.h"
 #include "renderer/rhi/utils.h"
 
@@ -12,7 +13,7 @@ namespace ne {
 
 Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
   NE_ASSERT(mDevice != VK_NULL_HANDLE, "Device must not be VK_NULL_HANDLE");
-  NE_ASSERT(!iConfig.debugName.empty(), "The pipeline for shader '{}' needs a debug name", iConfig.shader.name);
+  NE_ASSERT(!iConfig.debugName.empty(), "The pipeline for shader '%s' needs a debug name", iConfig.shader.name.c_str());
   VkShaderModule shaderModule = createShaderModule(iConfig.shader.name);
 
   VkPipelineShaderStageCreateInfo vertShaderStageCreateInfo{};
@@ -143,15 +144,15 @@ Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
   graphicsPipelineCreateInfo.basePipelineIndex = 0;
 
   VK_CHECK(vkCreateGraphicsPipelines(mDevice, VK_NULL_HANDLE, 1, &graphicsPipelineCreateInfo, nullptr, &mGraphicsPipeline));
-  vk_utils::setDebugObjectName(mDevice, mGraphicsPipeline, std::format("{}_GraphicsPipeline", iConfig.debugName).c_str());
+  vk_utils::setDebugObjectName(mDevice, mGraphicsPipeline, ne::format("%s_GraphicsPipeline", iConfig.debugName.c_str()).c_str());
 
   vkDestroyShaderModule(mDevice, shaderModule, nullptr);
-  NE_VERBOSE("Created Graphics Pipeline '{}' for shader: '{}' (Pipeline: {}, Layout: {})", iConfig.debugName, iConfig.shader.name,
-             (void*)mGraphicsPipeline, (void*)mPipelineLayout);
+  NE_VERBOSE("Created Graphics Pipeline '%s' for shader: '%s' (Pipeline: %p, Layout: %p)", iConfig.debugName.c_str(),
+             iConfig.shader.name.c_str(), (void*)mGraphicsPipeline, (void*)mPipelineLayout);
 }
 
 Pipeline::~Pipeline() {
-  NE_VERBOSE("Destroyed Graphics Pipeline (Pipeline: {}, Layout: {})", (void*)mGraphicsPipeline, (void*)mPipelineLayout);
+  NE_VERBOSE("Destroyed Graphics Pipeline (Pipeline: %p, Layout: %p)", (void*)mGraphicsPipeline, (void*)mPipelineLayout);
   if (mGraphicsPipeline != VK_NULL_HANDLE) {
     vkDestroyPipeline(mDevice, mGraphicsPipeline, nullptr);
   }
@@ -190,7 +191,7 @@ void Pipeline::bind(VkCommandBuffer iCommandBuffer) {
 VkShaderModule Pipeline::createShaderModule(const std::string& iShaderName) {
   std::string fullPath = ne::fs::resolveShaderPath(iShaderName);
   std::ifstream file(fullPath, std::ios::ate | std::ios::binary);
-  NE_ASSERT(file.is_open(), "failed to open file: {}", fullPath);
+  NE_ASSERT(file.is_open(), "failed to open file: %s", fullPath.c_str());
 
   std::vector<char> fileBuffer(file.tellg());
   file.seekg(0, std::ios::beg);
@@ -205,7 +206,8 @@ VkShaderModule Pipeline::createShaderModule(const std::string& iShaderName) {
   VkShaderModule shaderModule;
   VK_CHECK(vkCreateShaderModule(mDevice, &shaderModuleCreateInfo, nullptr, &shaderModule));
 
-  NE_VERBOSE("Loaded and created shader module: '{}' (Size: {})", iShaderName, vk_utils::formatBytes(fileBuffer.size()));
+  NE_VERBOSE("Loaded and created shader module: '%s' (Size: %s)", iShaderName.c_str(),
+             (vk_utils::formatBytes(fileBuffer.size())).c_str());
   return shaderModule;
 }
 

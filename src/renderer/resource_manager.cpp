@@ -94,9 +94,9 @@ ResourceManager::~ResourceManager() {
 std::shared_ptr<Material> ResourceManager::createMaterial(const MaterialData& iData) {
   static_assert(TextureSlot{}.texture == kFallbackTextureIndex, "An empty texture slot must hold the fallback");
   if (mMaterialCount == vk_utils::kMaxMaterials) {
-    NE_ERROR("ResourceManager: Material '{}' has no slot left in the material buffer (all {} are taken); using the default "
+    NE_ERROR("ResourceManager: Material '%s' has no slot left in the material buffer (all %u are taken); using the default "
              "material",
-             iData.name, vk_utils::kMaxMaterials);
+             iData.name.c_str(), vk_utils::kMaxMaterials);
     return mDefaultMaterial;
   }
 
@@ -124,7 +124,7 @@ std::shared_ptr<Material> ResourceManager::createMaterial(const MaterialData& iD
   const uint32_t materialIndex = mMaterialCount++;
   mStagingManager->stageBufferCopy(mMaterialBuffer->getBuffer(), &material, sizeof(gpu::Material),
                                    materialIndex * sizeof(gpu::Material));
-  NE_VERBOSE("ResourceManager: Material '{}' takes slot {} of the material buffer", iData.name, materialIndex);
+  NE_VERBOSE("ResourceManager: Material '%s' takes slot %u of the material buffer", iData.name.c_str(), materialIndex);
   return std::make_shared<Material>(materialIndex, params.alphaMode, params.doubleSided);
 }
 
@@ -152,18 +152,18 @@ uint32_t ResourceManager::createTexture(const ImageData& iImageData, const std::
   const std::string name = iDebugName.empty() ? "Texture" : iDebugName;
   const uint32_t maxDimension = mDevice->getPhysicalDeviceProperties().limits.maxImageDimension2D;
   if (iImageData.width > maxDimension || iImageData.height > maxDimension) {
-    NE_ERROR("ResourceManager: Texture '{}' is {}x{}, past the GPU's {}x{} limit; using the white fallback", name,
+    NE_ERROR("ResourceManager: Texture '%s' is %ux%u, past the GPU's %ux%u limit; using the white fallback", name.c_str(),
              iImageData.width, iImageData.height, maxDimension, maxDimension);
     return kFallbackTextureIndex;
   }
   if (mBindlessManager->isFull()) {
-    NE_ERROR("ResourceManager: Texture '{}' has no bindless slot left (all {} are taken); using the white fallback", name,
+    NE_ERROR("ResourceManager: Texture '%s' has no bindless slot left (all %u are taken); using the white fallback", name.c_str(),
              mBindlessManager->getMaxSampledImages());
     return kFallbackTextureIndex;
   }
   const VkFormat format = getTextureFormat(iImageData);
   if (format == VK_FORMAT_UNDEFINED) {
-    NE_ERROR("ResourceManager: Half-float texture '{}' has {} channels, not 1, 2, or 4; using the white fallback", name,
+    NE_ERROR("ResourceManager: Half-float texture '%s' has %u channels, not 1, 2, or 4; using the white fallback", name.c_str(),
              iImageData.channels);
     return kFallbackTextureIndex;
   }

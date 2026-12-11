@@ -2,11 +2,13 @@
 
 #include "core/assert.h"
 #include "core/defines.h"
+#include "core/format.h"
 #include "core/logger.h"
 
 #include <volk/volk.h>
 #include <vulkan/vk_enum_string_helper.h>
 
+#include <cinttypes>
 #include <cstdlib>
 #include <span>
 #include <string>
@@ -19,10 +21,10 @@
     if (vkCheckResult != VK_SUCCESS) {                                                                                           \
       ne::Logger::log(ne::Logger::LogLevel::Fatal,                                                                               \
                       "VULKAN ERROR\n"                                                                                           \
-                      "  Function: {}\n"                                                                                         \
-                      "  Result: {} ({})\n"                                                                                      \
-                      "  File: {}\n"                                                                                             \
-                      "  Line: {}",                                                                                              \
+                      "  Function: %s\n"                                                                                         \
+                      "  Result: %s (%d)\n"                                                                                      \
+                      "  File: %s\n"                                                                                             \
+                      "  Line: %d",                                                                                              \
                       #fn, string_VkResult(vkCheckResult), static_cast<int>(vkCheckResult), __FILE__, __LINE__);                 \
       NE_BREAK();                                                                                                                \
       std::abort();                                                                                                              \
@@ -133,13 +135,13 @@ inline std::string formatBytes(VkDeviceSize iBytes) {
   constexpr double kGigabyte = 1024.0 * 1024.0 * 1024.0;
 
   if (iBytes >= kGigabyte) {
-    return std::format("{:.2f} GB", iBytes / kGigabyte);
+    return ne::format("%.2f GB", iBytes / kGigabyte);
   } else if (iBytes >= kMegabyte) {
-    return std::format("{:.2f} MB", iBytes / kMegabyte);
+    return ne::format("%.2f MB", iBytes / kMegabyte);
   } else if (iBytes >= kKilobyte) {
-    return std::format("{:.2f} KB", iBytes / kKilobyte);
+    return ne::format("%.2f KB", iBytes / kKilobyte);
   } else {
-    return std::format("{} B", iBytes);
+    return ne::format("%" PRIu64 " B", iBytes);
   }
 }
 

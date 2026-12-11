@@ -1,17 +1,19 @@
 #pragma once
 
 #include "core/defines.h"
-#include "logger.h"
 #include <cstdlib>
 
 #ifndef NE_BUILD_SHIPPING
+namespace ne {
+// Logs the failure as one line; NE_ASSERT then breaks and aborts, so the debugger stops at the assert
+void assertFailed(const char* iCondition, const char* iFile, int iLine);
+void assertFailed(const char* iCondition, const char* iFile, int iLine, const char* iFormat, ...) NE_PRINTF_FORMAT(4, 5);
+} // namespace ne
+
 #define NE_ASSERT(condition, ...)                                                                                                \
   do {                                                                                                                           \
     if (!(condition)) {                                                                                                          \
-      std::string user_msg;                                                                                                      \
-      __VA_OPT__(user_msg = std::format(__VA_ARGS__);)                                                                           \
-      ne::Logger::log(ne::Logger::LogLevel::Fatal, "ASSERTION FAILED: {}\n  Condition: {}\n  File: {}\n  Line: {}", user_msg,    \
-                      #condition, __FILE__, __LINE__);                                                                           \
+      ne::assertFailed(#condition, __FILE__, __LINE__ __VA_OPT__(, ) __VA_ARGS__);                                               \
       NE_BREAK();                                                                                                                \
       std::abort();                                                                                                              \
     }                                                                                                                            \

@@ -186,7 +186,7 @@ void Device::pickPhysicalDevice(VkInstance iInstance, const Config& iConfig) {
   properties2.pNext = &driverProperties;
   vkGetPhysicalDeviceProperties2(mPhysicalDevice, &properties2);
   const uint32_t apiVersion = mPhysicalDeviceProperties.apiVersion;
-  NE_LOG("Selected GPU: {} (driver: {} {}, Vulkan {}.{}.{})", mPhysicalDeviceProperties.deviceName, driverProperties.driverName,
+  NE_LOG("Selected GPU: %s (driver: %s %s, Vulkan %u.%u.%u)", mPhysicalDeviceProperties.deviceName, driverProperties.driverName,
          driverProperties.driverInfo, VK_API_VERSION_MAJOR(apiVersion), VK_API_VERSION_MINOR(apiVersion),
          VK_API_VERSION_PATCH(apiVersion));
 }
@@ -299,7 +299,7 @@ VkFormat Device::findDepthFormat() const {
   VkFormat depthFormat = findSupportedFormat({VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32, VK_FORMAT_D16_UNORM},
                                              VK_IMAGE_TILING_OPTIMAL, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT);
   if (depthFormat != VK_FORMAT_D32_SFLOAT) {
-    NE_WARN("Preferred depth format D32_SFLOAT unsupported; falling back to {}, which loses Reverse-Z precision",
+    NE_WARN("Preferred depth format D32_SFLOAT unsupported; falling back to %s, which loses Reverse-Z precision",
             string_VkFormat(depthFormat));
   }
   return depthFormat;

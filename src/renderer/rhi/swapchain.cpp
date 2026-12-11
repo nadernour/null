@@ -1,12 +1,12 @@
 #include "renderer/rhi/swapchain.h"
 #include "core/assert.h"
+#include "core/format.h"
 #include "core/logger.h"
 #include "core/math/math_utils.h"
 #include "renderer/rhi/device.h"
 #include "renderer/rhi/utils.h"
 
 // std
-#include <format>
 
 namespace ne {
 
@@ -149,13 +149,13 @@ void Swapchain::createSwapchain(VkSwapchainKHR iOldSwapchain) {
     semaphoreCreateInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     VK_CHECK(vkCreateSemaphore(mDevice->getDevice(), &semaphoreCreateInfo, nullptr, &mImages[i].renderFinishedSemaphore));
 
-    vk_utils::setDebugObjectName(mDevice->getDevice(), mImages[i].image, std::format("Swapchain_Image_{}", i).c_str());
-    vk_utils::setDebugObjectName(mDevice->getDevice(), mImages[i].view, std::format("Swapchain_ImageView_{}", i).c_str());
+    vk_utils::setDebugObjectName(mDevice->getDevice(), mImages[i].image, ne::format("Swapchain_Image_%zu", i).c_str());
+    vk_utils::setDebugObjectName(mDevice->getDevice(), mImages[i].view, ne::format("Swapchain_ImageView_%zu", i).c_str());
     vk_utils::setDebugObjectName(mDevice->getDevice(), mImages[i].renderFinishedSemaphore,
-                                 std::format("RenderFinished_Semaphore_{}", i).c_str());
+                                 ne::format("RenderFinished_Semaphore_%zu", i).c_str());
   }
 
-  NE_VERBOSE("Created new swapChain, Present mode: {}, Image count: {}, Image size: {} x {}",
+  NE_VERBOSE("Created new swapChain, Present mode: %s, Image count: %zu, Image size: %u x %u",
              mPresentMode == VK_PRESENT_MODE_FIFO_KHR ? "V-Sync" : "Mailbox", mImages.size(), mExtent.width, mExtent.height);
 }
 
@@ -183,7 +183,7 @@ void Swapchain::recreate(uint32_t iWidth, uint32_t iHeight) {
   mConfig.height = iHeight;
 
   mDevice->waitIdle();
-  NE_VERBOSE("Recreating SwapChain... New resolution: {}x{}", iWidth, iHeight);
+  NE_VERBOSE("Recreating SwapChain... New resolution: %ux%u", iWidth, iHeight);
 
   VkSwapchainKHR oldSwapchain = mSwapchain;
   mSwapchain = VK_NULL_HANDLE;

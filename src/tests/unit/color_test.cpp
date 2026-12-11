@@ -23,12 +23,12 @@ NE_TEST_CASE("color", "sRGB And UNORM Round Trips") {
 
 NE_TEST_CASE("color", "sRGB Curve Applies To RGB Only") {
   const LinearColor decoded = LinearColor::fromSrgb(Color{188, 0, 255, 188});
-  NE_TEST_ASSERT(math::equals(decoded.r, 0.5029f, 1e-3f), "sRGB 188 is linear ~0.503, got {}.", decoded.r);
+  NE_TEST_ASSERT(math::equals(decoded.r, 0.5029f, 1e-3f), "sRGB 188 is linear ~0.503, got %g.", decoded.r);
   NE_TEST_ASSERT(decoded.g == 0.0f && decoded.b == 1.0f, "Black and white map to 0 and 1.");
-  NE_TEST_ASSERT(math::equals(decoded.a, 188.0f / 255.0f), "Alpha is scaled, never curved, got {}.", decoded.a);
+  NE_TEST_ASSERT(math::equals(decoded.a, 188.0f / 255.0f), "Alpha is scaled, never curved, got %g.", decoded.a);
 
   const Color encoded = LinearColor{0.5f, 0.5f, 0.5f, 0.5f}.toSrgb();
-  NE_TEST_ASSERT(encoded.r == 188 && encoded.a == 128, "Linear 0.5 encodes to RGB 188 and alpha 128, got {} and {}.", encoded.r,
+  NE_TEST_ASSERT(encoded.r == 188 && encoded.a == 128, "Linear 0.5 encodes to RGB 188 and alpha 128, got %u and %u.", encoded.r,
                  encoded.a);
 
   const Color clamped = LinearColor{-1.0f, 2.0f, 0.0f, 3.0f}.toSrgb();

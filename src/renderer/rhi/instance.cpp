@@ -12,10 +12,10 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityF
                                                     VkDebugUtilsMessageTypeFlagsEXT,
                                                     const VkDebugUtilsMessengerCallbackDataEXT* iCallbackData, void* oUserData) {
   if (iMessageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
-    NE_WARN("validation layer: {}", iCallbackData->pMessage);
+    NE_WARN("validation layer: %s", iCallbackData->pMessage);
   } else if (iMessageSeverity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
     *static_cast<bool*>(oUserData) = true;
-    NE_ERROR("validation layer: {}", iCallbackData->pMessage);
+    NE_ERROR("validation layer: %s", iCallbackData->pMessage);
   }
 
   return VK_FALSE;
@@ -64,7 +64,7 @@ void Instance::createInstance(const Config& iConfig) {
     return strcmp(iLayer.layerName, kValidationLayerName) == 0;
   });
   if (!mValidationEnabled) {
-    NE_WARN("Validation layer {} is not installed; running without validation. It ships with the Vulkan SDK and with "
+    NE_WARN("Validation layer %s is not installed; running without validation. It ships with the Vulkan SDK and with "
             "distro packages such as vulkan-validationlayers.",
             kValidationLayerName);
   }
@@ -82,7 +82,7 @@ void Instance::createInstance(const Config& iConfig) {
         break;
       }
     }
-    NE_ASSERT(extensionFound, "Required window extension not supported: {}", windowExtension);
+    NE_ASSERT(extensionFound, "Required window extension not supported: %s", windowExtension);
   }
 
   VkInstanceCreateInfo createInfo{};
