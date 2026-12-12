@@ -1,17 +1,8 @@
-#language slang latest
+#language slang 2026
 
-// The bindless set, declared as in scene.slang
-[vk::binding(0, 0)]
-SamplerState gSamplers[];
-
-[vk::binding(1, 0)]
-Texture2D gTextures[];
-
-struct TonemapPushConstants {
-  uint hdrTexture;
-  uint encodeSrgb;
-  uint applyCurve;
-};
+import bindless;
+import common;
+import gpu;
 
 [vk::push_constant]
 TonemapPushConstants pc;
@@ -38,11 +29,9 @@ float3 linearToSrgb(float3 value) {
   return select(value <= 0.0031308, 12.92 * value, 1.055 * pow(value, 1.0 / 2.4) - 0.055);
 }
 
-// One triangle covering the screen: (-1, -1), (3, -1), (-1, 3)
 [shader("vertex")]
 float4 vertMain(uint vertexId : SV_VertexID) : SV_Position {
-  float2 uv = float2((vertexId << 1) & 2, vertexId & 2);
-  return float4(uv * 2.0 - 1.0, 0.0, 1.0);
+  return float4(fullscreenNdc(vertexId), 0.0, 1.0);
 }
 
 // The HDR image and the attachment are the same size, so each pixel loads its own texel: no sampler, no UVs

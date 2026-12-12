@@ -1,28 +1,15 @@
-#language slang latest
+#language slang 2026
 
-// The bindless set, declared as in scene.slang
-[vk::binding(0, 0)]
-SamplerState gSamplers[];
-
-[vk::binding(1, 0)]
-Texture2D gTextures[];
-
-struct EquirectToCubePushConstants {
-  uint equirectTexture;
-  uint face;
-  uint faceSize;
-};
+import bindless;
+import common;
+import gpu;
 
 [vk::push_constant]
 EquirectToCubePushConstants pc;
 
-static const float kPi = 3.14159265;
-
-// One triangle covering the screen: (-1, -1), (3, -1), (-1, 3)
 [shader("vertex")]
 float4 vertMain(uint vertexId : SV_VertexID) : SV_Position {
-  float2 uv = float2((vertexId << 1) & 2, vertexId & 2);
-  return float4(uv * 2.0 - 1.0, 0.0, 1.0);
+  return float4(fullscreenNdc(vertexId), 0.0, 1.0);
 }
 
 // The direction through a face's texel coordinates st, each in [0, 1]: the Vulkan spec's "Cube Map Face Selection" table
@@ -56,7 +43,6 @@ float2 equirectUv(float3 dir) {
 [shader("fragment")]
 float4 fragMain(float4 position : SV_Position) : SV_TARGET {
   float3 dir = normalize(faceDirection(pc.face, position.xy / float(pc.faceSize)));
-  uint texture = pc.equirectTexture & 0xFFFF;
-  uint sampler = pc.equirectTexture >> 16;
-  return float4(gTextures[texture].SampleLevel(gSamplers[sampler], equirectUv(dir), 0.0).rgb, 1.0);
+  uint map = pc.equirectTexture;
+  return float4(gTextures[textureIndex(map)].SampleLevel(gSamplers[samplerIndex(map)], equirectUv(dir), 0.0).rgb, 1.0);
 }

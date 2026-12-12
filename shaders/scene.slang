@@ -1,124 +1,11 @@
-#language slang latest
+#language slang 2026
 
-// Binding 0 is declared once per type its slots are read as; allow() marks the overlap as meant. Read a slot only
-// through the declaration that matches it.
-[allow("parameterBindingsOverlap")] [vk::binding(0, 0)]
-SamplerState gSamplers[];
-
-[allow("parameterBindingsOverlap")] [vk::binding(0, 0)]
-SamplerComparisonState gComparisonSamplers[];
-
-[vk::binding(1, 0)]
-Texture2D gTextures[];
-
-// The types and constants named as in src/renderer/gpu_types.h mirror it, and it documents them
-
-struct Vertex {
-  float3 pos;
-  float3 normal;
-  float2 uv;
-  float4 color;
-  float4 tangent;
-};
-
-struct Light {
-  float4 position;
-  float3 intensity;
-  float invRangeSq;
-  float3 direction;
-  float spotScale;
-  float spotOffset;
-};
-
-struct ShadowData {
-  float4x4 cascades[4];
-  float4 depthPlane;
-  float4 splitDepths;
-  float4 normalOffsets;
-  uint atlasTexture;
-  float texelSize;
-};
-
-struct GlobalUniforms {
-  float4x4 viewProj;
-  float4x4 invViewProj;
-  Light* lights;
-  ShadowData* shadows;
-  float4 eye;
-  float3 skyRadiance;
-  float exposure;
-  float3 groundRadiance;
-  uint lightCount;
-  uint debugView;
-  uint shadowLight;
-  uint envBrdfTexture;
-  uint envCubemap;
-  float envIntensity;
-};
-
-// Marks the shadows pointer unused: comparing a pointer with null needs the shaderInt64 feature
-static const uint kNoShadowLight = ~0u;
-
-struct DrawInfo {
-  Vertex* vertices;
-  uint instanceBaseOffset;
-};
-
-struct InstanceData {
-  float4x4 modelMatrix;
-  float4x4 normalMatrix;
-  float4 color;
-  uint materialIndex;
-  uint flags;
-};
-
-static const uint kInstanceMirrored = 1u << 0;
-
-struct Material {
-  float4 baseColor;
-  float3 emissive;
-  float metallic;
-  float roughness;
-  float normalScale;
-  float occlusionStrength;
-  float alphaCutoff;
-  uint baseColorTexture;
-  uint metallicRoughnessTexture;
-  uint normalTexture;
-  uint occlusionTexture;
-  uint emissiveTexture;
-  uint flags;
-};
-
-static const uint kMaterialHasNormalTexture = 1u << 0;
+import bindless;
+import common;
+import gpu;
 
 // Mirrors kUnitlessEmissiveNits (core/material_data.h)
 static const float kUnitlessEmissiveNits = 1000.0;
-
-static const float kPi = 3.14159265;
-
-struct ScenePushConstants {
-  DrawInfo* drawInfos;
-  GlobalUniforms* globalUniforms;
-  InstanceData* instances;
-  Material* materials;
-};
-
-enum DebugView : uint {
-  Lit,
-  Cascades,
-  BaseColor,
-  Normal,
-  GeometryNormal,
-  Tangent,
-  Bitangent,
-  Metallic,
-  Roughness,
-  Occlusion,
-  Emissive,
-  Uv,
-  Count
-};
 
 [vk::push_constant]
 ScenePushConstants pc;
@@ -141,7 +28,8 @@ struct VSOutput {
 
 // One instanced draw mixes materials, so the indices differ between its invocations
 float4 sampleTexture(uint packed, float2 uv) {
-  return gTextures[NonUniformResourceIndex(packed & 0xFFFF)].Sample(gSamplers[NonUniformResourceIndex(packed >> 16)], uv);
+  return gTextures[NonUniformResourceIndex(textureIndex(packed))]
+      .Sample(gSamplers[NonUniformResourceIndex(samplerIndex(packed))], uv);
 }
 
 // A debug view writes data through this, so the display's sRGB encode puts the stored value on screen
@@ -197,7 +85,7 @@ float shadowFactor(ShadowData* shadows, float3 worldPos, float3 N) {
   for (int y = -1; y <= 1; ++y) {
     for (int x = -1; x <= 1; ++x) {
       float2 uv = coord.xy + float2(x, y) * shadows->texelSize;
-      lit += gTextures[atlas & 0xFFFF].SampleCmpLevelZero(gComparisonSamplers[atlas >> 16], uv, coord.z);
+      lit += gTextures[textureIndex(atlas)].SampleCmpLevelZero(gComparisonSamplers[samplerIndex(atlas)], uv, coord.z);
     }
   }
   return lit / 9.0;
@@ -344,8 +232,7 @@ float4 shade(Material material, float4 base, VSOutput vertIn, bool isFrontFace) 
   if ((DebugView)globals->debugView == DebugView.Cascades && globals->shadowLight != kNoShadowLight) {
     radiance *= kCascadeDebugTints[cascadeIndex(globals->shadows, vertIn.worldPos)];
   }
-  // Exposed here, so the HDR target's fp16 holds it; the clamp catches the rest, such as a mirror under a bright light
-  return float4(min(radiance * globals->exposure, float3(64000.0)), base.a);
+  return float4(expose(radiance, globals->exposure), base.a);
 }
 
 // Opaque and blend materials

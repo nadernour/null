@@ -1,6 +1,6 @@
 # Rendering Plan
 
-How Null renders, and what's left to make it look right. **Decisions** is the design as built, each with its reason; **Phase 7** is the next work, in three stages; **Later** lists what good visuals still need after it, most visible first.
+How Null renders, and what's left to make it look right. **Decisions** is the design as built, each with its reason; **Phase 7** is the next work, in six stages; **Later** lists what good visuals still need after it, most visible first.
 
 Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:rendering_plan.md` for Phases 1–5, `git show a7913db:rendering_plan.md` for Phase 6), and the longer notes it had before it was trimmed (`git show 0df6acb:rendering_plan.md`).
 
@@ -23,7 +23,8 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 - **Per-frame uploads:** each frame in flight has an `UploadAllocator`: 16 MB host-visible blocks filled in order, a new one when one is full (an upload larger than a block gets its own), all reused once that frame's fence signals. *Why:* nothing has to predict a frame's upload size; a prediction that came out short would overflow in Shipping, where asserts are compiled out.
 - **Formats:** scene color `R16G16B16A16_SFLOAT`, for which color attachment, blending, and sampling are mandatory. Depth `D32_SFLOAT` from `Device::findDepthFormat()`, depth-only: nothing uses stencil, and a depth-only image can be sampled through its one view. Swapchain `B8G8R8A8_UNORM`, with the tonemap shader applying the sRGB encode, which a push-constant flag skips if the surface only offers `_SRGB`. *Why UNORM:* ImGui's colors are sRGB values meant to be written as-is; an `_SRGB` swapchain encodes them twice.
 - **Anti-aliasing:** MSAA, 4 samples by default (`Renderer::Config::msaaSamples`; 1 turns it off, and a count the device lacks falls back to the next lower one). The scene pass draws into a multisampled color and depth, and a resolve pass (`msaa_resolve.slang`) averages each pixel's samples into the single-sample scene color that the tonemap reads. Each sample is weighted by 1 / (1 + luminance), which equals tonemapping the samples, averaging, and undoing the tonemap (Karis 2013, "Tone mapping"); views without the tone curve average plainly. The mask pipeline turns alpha into coverage (alpha to coverage), with the alpha sharpened into a ramp one pixel wide around the cutoff; without MSAA it uses the plain alpha test, since at 1 sample the driver decides how alpha becomes coverage. *Why:* MSAA is the standard anti-aliasing for forward renderers, and each frame depends only on its own scene, unlike temporal AA. A plain average lets one bright sample outweigh the rest, so edges against bright light stay jagged. 4 samples at 1080p take 66 MB of color and 33 MB of depth per view, which is why the count is a setting. An entity-ID target can't be averaged, so it would resolve with sample zero.
-- **Bindless:** one descriptor set, bound once per frame. Binding 0 holds 19 immutable samplers: one per filter × U wrap × V wrap (glTF wraps each axis separately), then the shadow sampler, which compares depths and is packed with the atlas as a texture's sampler is. Binding 1 holds every sampled image. Sampled render targets (the scene color, the multisampled scene color, the shadow atlas) take a slot each, rewritten on resize only while the device is idle. Every graphics pipeline shares one layout: that set plus a 128-byte push-constant range for vertex and fragment. *Why:* one mechanism for every texture, and the set stays bound across passes. Shaders declare a binding once per type its slots are read as (`SamplerComparisonState`, `TextureCube`, `Texture2DMS`), and mark each overlapping declaration `[allow("parameterBindingsOverlap")]`, which Slang requires on every one of them to accept the overlap without warning 39001. A binding of its own per type would need its own slot allocator and size, for nothing the shader can't declare.
+- **Bindless:** one descriptor set, bound once per frame. Binding 0 holds 19 immutable samplers: one per filter × U wrap × V wrap (glTF wraps each axis separately), then the shadow sampler, which compares depths and is packed with the atlas as a texture's sampler is. Binding 1 holds every sampled image. Sampled render targets (the scene color, the multisampled scene color, the shadow atlas) take a slot each, rewritten on resize only while the device is idle. Every graphics pipeline shares one layout: that set plus a 128-byte push-constant range for vertex and fragment. *Why:* one mechanism for every texture, and the set stays bound across passes. `shaders/modules/bindless.slang` declares each binding once per type its slots are read as (`SamplerComparisonState`, `TextureCube`, `Texture2DMS`), and mark each overlapping declaration `[allow("parameterBindingsOverlap")]`, which Slang requires on every one of them to accept the overlap without warning 39001. A binding of its own per type would need its own slot allocator and size, for nothing the shader can't declare.
+- **Shader build:** `tools/shaders.cmake` states every layout the C++ side depends on: column-major matrices, as `Mat4` stores them, and scalar layout for pointer data and push constants, as the C++ structs pack (the device enables `scalarBlockLayout`). Each shader names its language version (`#language slang 2026`). Code that several shaders share lives in Slang modules in `shaders/modules/` (`bindless`, `gpu`, `common`), which shaders import and the build doesn't compile on its own. The types both languages use are written once, in `shaders/shared/gpu_types.h`; an `#ifdef __cplusplus` at its top sets up what differs (`GPU_PUBLIC`, `GpuPtr<T>`, the math types). C++ gets it through `src/renderer/gpu_types.h`, which adds the C++-only helpers, and shaders through the `gpu` module. `slangc` writes the files each shader uses to a depfile, so editing a module or `shared/gpu_types.h` rebuilds exactly the shaders that use it. *Why:* Slang's docs call `slangc`'s column-major default legacy and liable to change, don't describe the layout pointers get by default, and move `latest` to each new release; stated, they hold across compiler upgrades. Each was checked to leave the SPIR-V unchanged apart from type names. Modules are Slang's way to share code (its modules chapter): each loads once, with no include guards, and no preprocessor state crosses between files. One header for the types means a field or a `DebugView` entry can't differ between the two languages, and it needs no code generator; NVIDIA's Slang samples (`shaders/shaderio.h`) and Wicked Engine (`shaders/ShaderInterop.h`) share theirs the same way.
 - **Names:** `Renderer` runs the frame, classes that draw into a pass are named for what they draw (`SceneRenderer`), and `FrameManager` owns the swapchain and the frames in flight. A draw whose shader does all the work and that owns nothing but its pipeline (the MSAA resolve, the tonemap, the environment bake) is a `FullscreenDraw`, with its shader and push constants. *Why:* such draws differ only in data, so engines commonly draw each one through a shared fullscreen-pass helper; an effect gets its own class once it owns resources, as bloom's mip chain would.
 
 ### Shading and units
@@ -43,27 +44,28 @@ Git keeps what this file no longer holds: done phases' tasks (`git show 32ada07:
 
 ### Lighting
 - **Shadows:** the first shadow-casting directional light gets cascaded shadow maps: 4 cascades in one 4096² D32 atlas, snapped to whole texels, drawn with depth clamp, and read with 3 × 3 PCF. *Why:* an atlas needs no array images, and depth clamp keeps casters in front of a cascade's near plane casting.
-- **Environment maps:** `EnvironmentBaker::bakeCubemap` (which `Renderer::createEnvironmentMap` calls) bakes a half-float equirectangular map into an `R16G16B16A16_SFLOAT` cube a quarter of the map's width on a side, once at load: one pass per face in a one-time command, each a `FullscreenDraw` that solves the Vulkan spec's cube-face table for the texel's direction. The sky (`sky.slang`) is a fullscreen triangle at depth 0 in the scene pass, after the masked batches and before the blended ones, in the lit views only. The flat map's texture stays loaded, since bindless slots can't be freed yet. *Why:* the bakes run once at load, outside the frame, so they live in a class of their own (with the BRDF table's, and 7d's and 7e's to come) and keep `Renderer` to running the frame; a face spans 90° of the map's 360°, so a quarter of the width keeps the map's detail at the horizon; and opaque and masked draws fill depth for the sky to test against, while blended ones don't write it, so a sky drawn after them would cover them.
+- **Environment maps:** `EnvironmentBaker::bakeCubemap` (which `Renderer::createEnvironmentMap` calls) bakes a half-float equirectangular map into an `R16G16B16A16_SFLOAT` cube a quarter of the map's width on a side, once at load: one pass per face in a one-time command, each a `FullscreenDraw` that solves the Vulkan spec's cube-face table for the texel's direction. The sky (`sky.slang`) is a fullscreen triangle at depth 0 in the scene pass, after the masked batches and before the blended ones, in the lit views only. The flat map's texture stays loaded, since bindless slots can't be freed yet. *Why:* the bakes run once at load, outside the frame, so they live in a class of their own (with the BRDF table's, and 7e's and 7f's to come) and keep `Renderer` to running the frame; a face spans 90° of the map's 360°, so a quarter of the width keeps the map's detail at the horizon; and opaque and masked draws fill depth for the sky to test against, while blended ones don't write it, so a sky drawn after them would cover them.
 - **Environment BRDF:** a 64 × 64 table that `EnvironmentBaker` builds on the CPU at startup (ported from a reference implementation credited in `env_brdf.cpp`, with the light loop's GGX and height-correlated Smith). The ambient follows Fdez-Agüera 2019's Listing 2: the first bounce (`FssEss`) takes the light along R, and the later bounces (`FmsEms`) and the diffuse, which gets what the specular leaves, take the light around N. The light loop keeps one bounce, as the Sample Viewer's does. *Why:* without the later bounces, white rough metal comes out up to 1.7 stops too dark, and a table built from the code can't fall out of step with it.
 
 ## Pitfalls
 
 What done phases learned that new code can trip on. Pitfalls tied to existing code are in that code's comments.
-- **Layouts:** Slang reads buffer pointers with scalar layout, so C++ structs match as they are. Push constants use std430: keep them to 64-bit addresses and 32-bit scalars, never `float3`. To check a layout, run `tools/downloads/slang/bin/slangc <file> -target spirv-asm` and read the `OpMemberDecorate ... Offset` lines.
+- **Layouts:** pointer data and push constants take scalar layout and matrices column-major (**Shader build** in **Decisions**), so the structs in `shared/gpu_types.h` match as written, `float3` included. To check a layout, compile with `tools/shaders.cmake`'s flags and `-target spirv-asm`, and read the `OpMemberDecorate ... Offset` lines.
+- **Shared types:** below its setup, `shared/gpu_types.h` must compile as both C++ and Slang. Write defaults as `Vec3 pos = Vec3(0.0f)`, since Slang rejects `Vec3 pos{0.0f}`, and mark each declaration `GPU_PUBLIC`. Its `static_assert`s check that the C++ math types pack as the shaders' do, which is enough for structs of those types, pointers and 32-bit scalars. Nothing catches two other cases: a `bool` is 1 byte in C++ and 4 in the shaders (use `uint32_t`), and a member after a nested struct that ends in padding, as `DrawInfo` does, sits at different offsets.
 - **No null pointers in shaders:** comparing a Slang pointer with null needs `shaderInt64`, which the engine doesn't enable. Mark what's absent with a count or an index, as `lightCount` and `shadowLight` do.
 - **`NonUniformResourceIndex`** on every descriptor index that can differ within one draw: one instanced draw mixes materials, and without it the result is undefined on some GPUs.
-- **Shader files:** `tools/shaders.cmake` compiles each `.slang` file in `shaders/` on its own and rebuilds it only when that file changes, so each shader declares the bindless set itself. A shared module would need excluding from that compile and adding to every shader's `DEPENDS`.
-- **Fullscreen triangles:** the usual `uv = float2((id << 1) & 2, id & 2)` winds clockwise in Vulkan, which pipelines treat as a back face, so a fullscreen pass sets cull mode none. It still sets a front face: Vulkan requires every dynamic state before a draw.
+- **Shader modules:** a module starts with `#language slang 2026` and `module <name>;`, and marks what it exports `public`: since language 2025, declarations are internal by default, and in 2026 a struct's members follow the struct. Name it without underscores: `import a_b` looks for `a-b.slang`. `slangc` compiles only the entry points of the file it's given and drops a module's `[shader]` functions without a warning, so share a helper, as `fullscreenNdc()` is, and keep the entry point in the shader.
+- **Fullscreen triangles:** `fullscreenNdc()`'s triangle winds clockwise in Vulkan, which pipelines treat as a back face, so a fullscreen pass sets cull mode none. It still sets a front face: Vulkan requires every dynamic state before a draw.
 - **Sampling a render target:** bindless slots are written with layout `SHADER_READ_ONLY_OPTIMAL`, so transition an image to it before a pass samples it.
-- **Exposure is applied once,** where a color pass writes the HDR target: nits × exposure, clamped to 64,000 (fp16 tops out at 65,504). The tonemap never applies it.
+- **Exposure is applied once,** by `expose()` where a color pass writes the HDR target. The tonemap never applies it.
 - **Culling a shadow view:** skip its near plane. Depth clamp is what lets casters in front of a cascade cast, and a near-plane test would drop them again.
 - **Pipelines in the scene pass** take its sample count, which Vulkan requires to match the attachments: build them in `SceneRenderer`, which gets it, as the sky's will be. The shadow atlas stays single-sample.
 - **The scene depth is multisampled,** and nothing resolves it, so no pass can sample it as it is. A pass that needs it, such as screen-space ambient occlusion, needs a depth resolve first.
-- **Bindings read as several types:** binding 0 is read as `gSamplers` and `gComparisonSamplers`, binding 1 as `Texture2D`, `TextureCube` (in `sky.slang`), and `Texture2DMS` (in `msaa_resolve.slang`). Read each slot only through the declaration that matches it; reading it through another is undefined. The overlap attribute is undocumented: if a Slang update drops it, warning 39001 comes back, and nothing else changes.
+- **Bindings read as several types** are all declared in `shaders/modules/bindless.slang`, which says how to read them. The overlap attribute is undocumented: if a Slang update drops it, warning 39001 comes back, and nothing else changes.
 
 ## Phase 7: Image-Based Lighting
 
-An HDR environment map is drawn as the sky and lights the scene; without one, the hemisphere stays. Five stages: the map and the sky, shared shader code for the stages after it, the bakes moved to compute shaders, then the diffuse, then the specular, in the order LearnOpenGL's IBL chapters build the IBL ones. Each of the last two replaces one of the ambient's two lookups. A stage names what must hold and what's known to go wrong; how to build it is the session's call.
+An HDR environment map is drawn as the sky and lights the scene; without one, the hemisphere stays. Six stages: the map and the sky, the shaders and their build aligned with Slang's documentation, shared shader code for the stages after it, the bakes moved to compute shaders, then the diffuse, then the specular, in the order LearnOpenGL's IBL chapters build the IBL ones. Each of the last two replaces one of the ambient's two lookups. A stage names what must hold and what's known to go wrong; how to build it is the session's call.
 
 ### 7a: The Sky
 **Status:** done
@@ -81,7 +83,7 @@ An HDR environment map is drawn as the sky and lights the scene; without one, th
 - The sky shows behind the scene without seams, with the map's middle upright and straight ahead of BasicApp's starting camera.
 - Glass seen against the sky still shows over it.
 - Everything else looks as it did before.
-- Tests: frames render under validation with an environment map generated in the test, so it needs no asset. The orientation is checked by screenshot: until 7d, the mapping lives only in shaders.
+- Tests: frames render under validation with an environment map generated in the test, so it needs no asset. The orientation is checked by screenshot: until 7e, the mapping lives only in shaders.
 
 **Pitfalls:**
 - Equirectangular latitude is measured from +Z (engine up), not +Y as most sample code assumes, and longitude from +X.
@@ -90,8 +92,30 @@ An HDR environment map is drawn as the sky and lights the scene; without one, th
 - Depth 0 is reverse-Z's far plane. An orthographic camera sees one direction everywhere, so a sky direction built from only the camera's position is wrong for it.
 - HDRIs come in arbitrary units. Set `mapIntensity` against the directional light: a sunny sky is a few thousand nits, and BasicApp's indoor exposure suits a few hundred.
 
-### 7b: Shared Shader Code
-**Status:** not started
+### 7b: Shader Documentation Alignment
+**Status:** done
+
+**Goal:** The shaders and `tools/shaders.cmake` rely only on what the Slang docs for the pinned compiler state, not on defaults those docs call legacy or don't describe, before 7c's modules copy their conventions. The docs ship with the compiler in `tools/downloads/slang/share/doc/slang/`. An audit against them (2026-12-11, Slang 2026.20) found the gaps under **Pitfalls**; the rest already follows them: push constants, entry-point names, `SV_VertexID` / `SV_InstanceID` (both subtract the draw's base, and every draw passes 0), `NonUniformResourceIndex`, and the 2026 language rules.
+
+**Constraints:**
+- The compiled shaders don't change: each one's `spirv-dis` output matches its earlier build, apart from type names.
+- `[allow("parameterBindingsOverlap")]` stays. *Why:* the documented alternative, `__DynamicResource` with `asOpaqueDescriptor<T>()`, compiles to the same SPIR-V but appears only in an example (`user-guide/03-convenience-features.md`, "Custom Descriptor Fetch"), and the attribute fails only as a warning (**Pitfalls**).
+
+**Done when:**
+- The matrix and pointer layouts are set on the `slangc` command line, not left to its defaults.
+- Each shader names its language version.
+- `tools/shaders.cmake` passes no flag that is already the default, and its comments say what `slangc` does now.
+- No shader warns.
+- **Pitfalls**' Layouts entry describes the layouts as the flags set them.
+
+**Pitfalls:**
+- `slangc` defaults to column-major matrices "for legacy reasons", and the default "may change in the future" (`user-guide/a1-01-matrix-layout.md`). `Mat4` stores columns, so a flipped default transposes every transform. `-matrix-layout-column-major` keeps the SPIR-V byte-identical.
+- Data read through pointers takes Slang's "natural" layout, which the user guide doesn't describe; it matches `gpu_types.h` only as observed. `-fvk-use-scalar-layout` sets the documented scalar layout for pointers (`user-guide/a2-01-spirv-target-specific.md`) at the same offsets. It also turns push constants from std430 to scalar, which renames their block types and moves no member.
+- `#language slang latest` moves to each newer version Slang releases; `user-guide/11-language-version.md` advises naming one (`2026`). The shaders also compile cleanly as `next` (202c).
+- `-emit-spirv-directly` is the default. The profile comment's "later features still warn 41012" is stale: `sm_5_1` is what keeps `scene.slang`'s fragment entry points from warning 41012.
+
+### 7c: Shared Shader Code
+**Status:** done
 
 **Goal:** Code that several shaders repeat (the bindless declarations, the fullscreen triangle, the `gpu_types.h` mirrors) lives in Slang modules they import, before the stages after it add more shaders.
 
@@ -103,10 +127,10 @@ An HDR environment map is drawn as the sky and lights the scene; without one, th
 - Each shared declaration is written once.
 - The shaders pass `spirv-val`, and frames look as they did before.
 
-### 7c: Compute Bakes
+### 7d: Compute Bakes
 **Status:** not started
 
-**Goal:** `EnvironmentBaker`'s cube bake runs as a compute shader instead of six `FullscreenDraw` passes, so 7d's and 7e's bakes, which write cubes and their mip chains, are written once, in compute. The sky doesn't change.
+**Goal:** `EnvironmentBaker`'s cube bake runs as a compute shader instead of six `FullscreenDraw` passes, so 7e's and 7f's bakes, which write cubes and their mip chains, are written once, in compute. The sky doesn't change.
 
 **Constraints:**
 - The engine gains compute pipelines and storage images that work with the bindless layout, as graphics pipelines do; how (a storage-image binding, push descriptors) is the session's call.
@@ -124,7 +148,7 @@ An HDR environment map is drawn as the sky and lights the scene; without one, th
 - Declare the storage image's format in Slang (`[format("rgba16f")]`), so writes don't need `shaderStorageImageWriteWithoutFormat`.
 - A dispatch rounds the face size up to whole workgroups, so threads past the edge must not write.
 
-### 7d: Diffuse Light From the Map
+### 7e: Diffuse Light From the Map
 **Status:** not started
 
 **Goal:** With a map, the diffuse ambient (the light around N, which the later bounces and the diffuse take) comes from the map instead of `hemisphere(N)`.
@@ -141,7 +165,7 @@ An HDR environment map is drawn as the sky and lights the scene; without one, th
 - The usual choices are nine spherical-harmonic coefficients per color (SH9, Sloan 2008, "Stupid Spherical Harmonics (SH) Tricks") or a filtered irradiance cube, which the Sample Viewer uses. For sunless maps they agree to about 1% on average (Ramamoorthi & Hanrahan 2001), so compare against it loosely.
 - SH9 can't hold a small, bright source: around a sun it rings, with dark or tinted blotches, even negative light, on the far side. Use sunless maps; **Later** has the fix.
 
-### 7e: Reflections From the Map
+### 7f: Reflections From the Map
 **Status:** not started
 
 **Goal:** With a map, surfaces reflect it, blurred by their roughness, in place of `hemisphere(R)`.

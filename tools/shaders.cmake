@@ -1,6 +1,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/cloud.cmake")
 
-# Compiles SOURCE_DIR's .slang files to <name>.spv in OUTPUT_DIR with a downloaded Slang, before TARGET builds.
+# Compiles SOURCE_DIR's .slang files to <name>.spv in OUTPUT_DIR with a downloaded Slang, before TARGET builds. The
+# modules they import live in SOURCE_DIR/modules, which isn't compiled on its own.
 function(ne_add_shaders target)
   cmake_parse_arguments(PARSE_ARGV 1 arg "" "SOURCE_DIR;OUTPUT_DIR" "")
   if(arg_UNPARSED_ARGUMENTS)
@@ -21,22 +22,27 @@ function(ne_add_shaders target)
   set(slangc "${slang_dir}/bin/slangc${CMAKE_EXECUTABLE_SUFFIX}")
   message(STATUS "slangc: ${slangc}")
 
-  file(GLOB_RECURSE shaders LIST_DIRECTORIES false CONFIGURE_DEPENDS "${arg_SOURCE_DIR}/*.slang")
-  file(MAKE_DIRECTORY "${arg_OUTPUT_DIR}")
+  file(GLOB shaders LIST_DIRECTORIES false CONFIGURE_DEPENDS "${arg_SOURCE_DIR}/*.slang")
+  file(MAKE_DIRECTORY "${arg_OUTPUT_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/shader_deps")
   set(spirv_files "")
   foreach(shader ${shaders})
     get_filename_component(shader_name "${shader}" NAME_WE)
     set(spirv "${arg_OUTPUT_DIR}/${shader_name}.spv")
+    set(depfile "${CMAKE_CURRENT_BINARY_DIR}/shader_deps/${shader_name}.d") # Outside OUTPUT_DIR, which packaged builds ship
     message(STATUS "SLANGC compile: ${shader}")
     add_custom_command(
       OUTPUT "${spirv}"
       COMMAND "${slangc}" "${shader}"
               -target spirv
-              -profile sm_5_1+spirv_1_4 # Shader Model 5.1 adds NonUniformResourceIndex; later features still warn 41012
-              -emit-spirv-directly
+              -profile sm_5_1+spirv_1_4 # sm_5_1 holds what scene.slang uses, such as NonUniformResourceIndex; without it, warning 41012
+              -matrix-layout-column-major # Mat4's layout; slangc's own default is legacy and may change
+              -fvk-use-scalar-layout # Pointer data and push constants packed as C++ packs gpu_types.h
               -fvk-use-entrypoint-name
+              -I "${arg_SOURCE_DIR}/modules"
               -o "${spirv}"
+              -depfile "${depfile}" # Lists the modules and headers the shader uses, so editing one rebuilds it
       DEPENDS "${shader}" "${slangc}"
+      DEPFILE "${depfile}"
       COMMENT "compiling shader ${shader_name} to SPIR-V"
     )
     list(APPEND spirv_files "${spirv}")
