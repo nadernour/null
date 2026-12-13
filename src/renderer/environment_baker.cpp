@@ -38,17 +38,16 @@ uint32_t EnvironmentBaker::bakeCubemap(const ImageData& iEquirect, const std::st
     return EnvironmentComponent::kNoMap;
   }
   BindlessManager& bindless = *mResourceManager->getBindlessManager();
-  if (bindless.getRegisteredSampledImageCount() + 2 > bindless.getMaxSampledImages()) {
-    NE_ERROR("EnvironmentBaker: Environment map '%s' needs 2 bindless slots, which aren't left; drawing no sky",
-             iDebugName.c_str());
+  if (bindless.isFull()) {
+    NE_ERROR("EnvironmentBaker: Environment map '%s' has no bindless slot left; drawing no sky", iDebugName.c_str());
     return EnvironmentComponent::kNoMap;
   }
 
   // The bake reads the map from its own slot, so its upload finishes first. Its u wraps around at the map's left and
   // right edges, and its v stops at the poles.
-  const uint32_t equirectTexture =
-      gpu::packTexture(mResourceManager->createTexture(iEquirect, iDebugName + "_Equirect"),
-                       SamplerManager::getTextureSamplerIndex({.wrapU = TextureWrap::Repeat, .wrapV = TextureWrap::Clamp}));
+  const uint32_t equirectIndex = mResourceManager->createTexture(iEquirect, iDebugName + "_Equirect");
+  const uint32_t equirectTexture = gpu::packTexture(
+      equirectIndex, SamplerManager::getTextureSamplerIndex({.wrapU = TextureWrap::Repeat, .wrapV = TextureWrap::Clamp}));
   mResourceManager->flushUploads();
 
   // A face spans 90 degrees of the map's 360, so a quarter of its width keeps the map's detail at the horizon
@@ -98,6 +97,8 @@ uint32_t EnvironmentBaker::bakeCubemap(const ImageData& iEquirect, const std::st
   cube->transition(commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT);
   mDevice->endOneTimeCommand(commandBuffer);
+  // The GPU is done with the flat map; freed before the cube registers, so one free slot is enough for both
+  mResourceManager->destroyTexture(equirectIndex);
 
   const uint32_t cubeIndex = bindless.registerSampledImage(cube->getImageView());
   NE_VERBOSE("EnvironmentBaker: Environment map '%s' baked from %ux%u into a %ux%u cube", iDebugName.c_str(), iEquirect.width,

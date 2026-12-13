@@ -3,7 +3,7 @@
 #include <volk/volk.h>
 #include <memory>
 #include <string>
-#include <vector>
+#include <unordered_map>
 
 namespace ne {
 
@@ -35,6 +35,9 @@ public:
 
   std::shared_ptr<Mesh> createMesh(const MeshData& iMeshData);
   uint32_t createTexture(const ImageData& iImageData, const std::string& iDebugName = "");
+  // Frees the texture and its bindless slot. The caller makes sure its upload is flushed and nothing submitted can still
+  // read it. The white fallback, which a rejected texture gets, is left alone.
+  void destroyTexture(uint32_t iTextureIndex);
   // Writes the material into the next slot of the material buffer. The default material, with the reason logged, once
   // the buffer is full.
   std::shared_ptr<Material> createMaterial(const MaterialData& iData);
@@ -60,7 +63,7 @@ private:
   std::unique_ptr<BindlessManager> mBindlessManager;
 
   VkPipelineLayout mPipelineLayout = VK_NULL_HANDLE;
-  std::vector<std::unique_ptr<Image>> mTextures;
+  std::unordered_map<uint32_t, std::unique_ptr<Image>> mTextures; // By bindless index
 
   // Append-only: a slot is written once, so no frame in flight ever sees it change
   std::unique_ptr<Buffer> mMaterialBuffer;

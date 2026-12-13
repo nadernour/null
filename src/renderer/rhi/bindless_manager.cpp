@@ -6,7 +6,7 @@
 namespace ne {
 
 BindlessManager::BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManager, const Config& iConfig)
-    : mDevice(iDevice), mConfig(iConfig) {
+    : mDevice(iDevice), mConfig(iConfig), mSampledImageSlots(iConfig.maxSampledImages) {
   NE_ASSERT(mDevice != VK_NULL_HANDLE, "Device must not be VK_NULL_HANDLE");
   NE_ASSERT(iSamplerManager != nullptr, "SamplerManager cannot be null in BindlessManager");
   NE_ASSERT(mConfig.samplerBinding != mConfig.sampledImageBinding, "The bindless arrays need a binding each");
@@ -93,16 +93,19 @@ uint32_t BindlessManager::registerSampledImage(VkImageView iImageView) {
   NE_ASSERT(iImageView != VK_NULL_HANDLE, "ImageView must be valid to register for bindless sampling");
   NE_ASSERT(!isFull(), "Exceeded maximum bindless sampled images");
 
-  uint32_t index = mNextSampledImageIndex++;
+  const uint32_t index = mSampledImageSlots.allocate();
   writeSampledImage(index, iImageView);
   return index;
 }
 
 void BindlessManager::updateSampledImage(uint32_t iIndex, VkImageView iImageView) {
   NE_ASSERT(iImageView != VK_NULL_HANDLE, "ImageView must be valid to update a bindless slot");
-  NE_ASSERT(iIndex < mNextSampledImageIndex, "Bindless slot %u was never registered", iIndex);
+  NE_ASSERT(mSampledImageSlots.isAllocated(iIndex), "Bindless slot %u isn't registered", iIndex);
   writeSampledImage(iIndex, iImageView);
 }
+
+// The slot keeps its old descriptor, which the partially bound array allows as long as no shader reads it
+void BindlessManager::releaseSampledImage(uint32_t iIndex) { mSampledImageSlots.release(iIndex); }
 
 void BindlessManager::writeSampledImage(uint32_t iIndex, VkImageView iImageView) {
   VkDescriptorImageInfo imageInfo{};

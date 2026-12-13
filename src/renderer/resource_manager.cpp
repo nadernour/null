@@ -195,8 +195,18 @@ uint32_t ResourceManager::createTexture(const ImageData& iImageData, const std::
   mStagingManager->stageImageUpload(*image, upload.pixels.data(), upload.pixels.size());
 
   uint32_t textureId = mBindlessManager->registerSampledImage(image->getImageView());
-  mTextures.push_back(std::move(image));
+  mTextures.emplace(textureId, std::move(image));
   return textureId;
+}
+
+void ResourceManager::destroyTexture(uint32_t iTextureIndex) {
+  if (iTextureIndex == kFallbackTextureIndex) {
+    return;
+  }
+  const auto it = mTextures.find(iTextureIndex);
+  NE_ASSERT(it != mTextures.end(), "No texture has bindless index %u", iTextureIndex);
+  mBindlessManager->releaseSampledImage(iTextureIndex);
+  mTextures.erase(it);
 }
 
 void ResourceManager::flushUploads() {

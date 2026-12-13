@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/slot_allocator.h"
 #include "renderer/rhi/utils.h"
 #include <cstdint>
 #include <volk/volk.h>
@@ -28,20 +29,22 @@ public:
   uint32_t registerSampledImage(VkImageView iImageView);
   // Points a registered slot at another view. The caller makes sure no submitted frame can still read the slot.
   void updateSampledImage(uint32_t iIndex, VkImageView iImageView);
+  // Frees a slot for the next registerSampledImage(), under the same condition
+  void releaseSampledImage(uint32_t iIndex);
   void bind(VkCommandBuffer iCommandBuffer, VkPipelineLayout iPipelineLayout);
 
   VkDescriptorSetLayout getDescriptorSetLayout() const { return mDescriptorSetLayout; }
   VkDescriptorSet getDescriptorSet() const { return mDescriptorSet; }
-  uint32_t getRegisteredSampledImageCount() const { return mNextSampledImageIndex; }
-  uint32_t getMaxSampledImages() const { return mConfig.maxSampledImages; }
-  bool isFull() const { return mNextSampledImageIndex >= mConfig.maxSampledImages; }
+  uint32_t getRegisteredSampledImageCount() const { return mSampledImageSlots.getAllocatedCount(); }
+  uint32_t getMaxSampledImages() const { return mSampledImageSlots.getCapacity(); }
+  bool isFull() const { return mSampledImageSlots.isFull(); }
 
 private:
   void writeSampledImage(uint32_t iIndex, VkImageView iImageView);
 
   VkDevice mDevice = VK_NULL_HANDLE;
   Config mConfig;
-  uint32_t mNextSampledImageIndex = 0;
+  SlotAllocator mSampledImageSlots;
   VkDescriptorPool mDescriptorPool = VK_NULL_HANDLE;
   VkDescriptorSetLayout mDescriptorSetLayout = VK_NULL_HANDLE;
   VkDescriptorSet mDescriptorSet = VK_NULL_HANDLE;

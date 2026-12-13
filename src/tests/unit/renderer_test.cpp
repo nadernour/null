@@ -184,8 +184,12 @@ NE_TEST_CASE("renderer", "Frames Render With An Environment Map") {
                   sizeof(texel));
     }
   }
+  const BindlessManager& bindless = *ioContext.app->getResourceManager()->getBindlessManager();
+  const uint32_t registeredBefore = bindless.getRegisteredSampledImageCount();
   const uint32_t map = ioContext.app->getRenderer()->createEnvironmentMap(equirect, "Test_Environment");
   NE_TEST_ASSERT(map != EnvironmentComponent::kNoMap, "The map baked into a cube.");
+  NE_TEST_ASSERT(bindless.getRegisteredSampledImageCount() == registeredBefore + 1,
+                 "Only the cube keeps a bindless slot; the flat map's was released.");
 
   Registry& registry = *ioContext.app->getRegistry();
   std::vector<Entity> environments;
