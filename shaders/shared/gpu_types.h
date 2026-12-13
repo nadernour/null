@@ -41,6 +41,18 @@ public typealias Mat4 = float4x4;
 
 #endif // __cplusplus
 
+// The bindless set's bindings, which shaders/modules/bindless.slang declares
+GPU_PUBLIC static const uint32_t kSamplerBinding = 0;
+GPU_PUBLIC static const uint32_t kSampledImageBinding = 1;
+
+// A texture and its sampler in one uint: the bindless index in the low 16 bits, and the sampler's (its index in
+// SamplerManager::getSamplers()) in the high 16
+GPU_PUBLIC inline uint32_t packTexture(uint32_t iTextureIndex, uint32_t iSamplerIndex) {
+  return iTextureIndex | (iSamplerIndex << 16);
+}
+GPU_PUBLIC inline uint32_t textureIndex(uint32_t iPacked) { return iPacked & 0xFFFF; }
+GPU_PUBLIC inline uint32_t samplerIndex(uint32_t iPacked) { return iPacked >> 16; }
+
 // What the scene shader writes. The channel views show what the Khronos glTF Sample Viewer's debug channels do, without
 // PBR Neutral, so each can be checked against it.
 GPU_PUBLIC enum class DebugView : uint32_t {

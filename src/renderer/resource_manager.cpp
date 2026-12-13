@@ -22,6 +22,10 @@ namespace ne {
 
 namespace {
 
+constexpr VkDeviceSize kVertexPoolSize = 64 * 1024 * 1024;
+constexpr VkDeviceSize kIndexPoolSize = 32 * 1024 * 1024;
+constexpr uint32_t kMaxMaterials = 4096;
+
 // VK_FORMAT_UNDEFINED when iImage's channel count has none. Half floats get the formats whose linear filtering Vulkan
 // requires, which RGB16F's isn't.
 VkFormat getTextureFormat(const ImageData& iImage) {
@@ -51,8 +55,12 @@ ResourceManager::ResourceManager(Device* iDevice) : mDevice(iDevice) {
   NE_ASSERT(mDevice);
   mSamplerManager = std::make_unique<SamplerManager>(mDevice);
   mStagingManager = std::make_unique<StagingManager>(mDevice);
-  mGeometryAllocator = std::make_unique<GeometryAllocator>(mDevice, vk_utils::kVertexPoolSize, vk_utils::kIndexPoolSize);
-  mBindlessManager = std::make_unique<BindlessManager>(mDevice->getDevice(), mSamplerManager.get());
+  mGeometryAllocator = std::make_unique<GeometryAllocator>(mDevice, kVertexPoolSize, kIndexPoolSize);
+  mBindlessManager = std::make_unique<BindlessManager>(mDevice->getDevice(), mSamplerManager.get(),
+                                                       BindlessManager::Config{
+                                                           .samplerBinding = gpu::kSamplerBinding,
+                                                           .sampledImageBinding = gpu::kSampledImageBinding,
+                                                       });
 
   VkDescriptorSetLayout setLayout = mBindlessManager->getDescriptorSetLayout();
   VkPushConstantRange pushConstantRange{};
@@ -69,7 +77,7 @@ ResourceManager::ResourceManager(Device* iDevice) : mDevice(iDevice) {
   NE_ASSERT(defaultTexIdx == kFallbackTextureIndex, "Fallback white texture must occupy bindless index kFallbackTextureIndex");
 
   Buffer::Config materialBufferConfig{
-      .size = vk_utils::kMaxMaterials * sizeof(gpu::Material),
+      .size = kMaxMaterials * sizeof(gpu::Material),
       .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
       .memoryUsage = MemoryUsage::DeviceLocal,
       .debugName = "ResourceManager_MaterialBuffer",
@@ -93,10 +101,10 @@ ResourceManager::~ResourceManager() {
 
 std::shared_ptr<Material> ResourceManager::createMaterial(const MaterialData& iData) {
   static_assert(TextureSlot{}.texture == kFallbackTextureIndex, "An empty texture slot must hold the fallback");
-  if (mMaterialCount == vk_utils::kMaxMaterials) {
+  if (mMaterialCount == kMaxMaterials) {
     NE_ERROR("ResourceManager: Material '%s' has no slot left in the material buffer (all %u are taken); using the default "
              "material",
-             iData.name.c_str(), vk_utils::kMaxMaterials);
+             iData.name.c_str(), kMaxMaterials);
     return mDefaultMaterial;
   }
 

@@ -10,7 +10,14 @@ class SamplerManager;
 
 class BindlessManager {
 public:
-  BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManager, uint32_t iMaxSampledImages = vk_utils::kMaxSampledImages);
+  struct Config {
+    // Where the shaders declare each array in set 0; both are required, and must differ
+    uint32_t samplerBinding = 0;
+    uint32_t sampledImageBinding = 0;
+    uint32_t maxSampledImages = vk_utils::kMaxSampledImages;
+  };
+
+  BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManager, const Config& iConfig);
   ~BindlessManager();
 
   BindlessManager(const BindlessManager&) = delete;
@@ -26,14 +33,14 @@ public:
   VkDescriptorSetLayout getDescriptorSetLayout() const { return mDescriptorSetLayout; }
   VkDescriptorSet getDescriptorSet() const { return mDescriptorSet; }
   uint32_t getRegisteredSampledImageCount() const { return mNextSampledImageIndex; }
-  uint32_t getMaxSampledImages() const { return mMaxSampledImages; }
-  bool isFull() const { return mNextSampledImageIndex >= mMaxSampledImages; }
+  uint32_t getMaxSampledImages() const { return mConfig.maxSampledImages; }
+  bool isFull() const { return mNextSampledImageIndex >= mConfig.maxSampledImages; }
 
 private:
   void writeSampledImage(uint32_t iIndex, VkImageView iImageView);
 
   VkDevice mDevice = VK_NULL_HANDLE;
-  uint32_t mMaxSampledImages = vk_utils::kMaxSampledImages;
+  Config mConfig;
   uint32_t mNextSampledImageIndex = 0;
   VkDescriptorPool mDescriptorPool = VK_NULL_HANDLE;
   VkDescriptorSetLayout mDescriptorSetLayout = VK_NULL_HANDLE;

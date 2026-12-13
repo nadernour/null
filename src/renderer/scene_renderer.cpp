@@ -17,7 +17,6 @@
 #include "renderer/rhi/pipeline.h"
 #include "renderer/rhi/sampler_manager.h"
 #include "renderer/rhi/upload_allocator.h"
-#include "renderer/rhi/utils.h"
 #include "renderer/shadow_cascades.h"
 
 // std
@@ -27,6 +26,8 @@
 namespace ne {
 
 namespace {
+
+constexpr const char* kSceneShader = "scene";
 
 gpu::Light toGpuLight(const LightComponent& iLight, const Mat4& iWorld) {
   gpu::Light light{
@@ -76,7 +77,7 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
     const bool isBlended = alphaMode == AlphaMode::Blend;
     const char* fragmentEntry = !isMasked ? "fragMain" : msaa ? "fragMainMaskedAlphaToCoverage" : "fragMainMasked";
     const Pipeline::Config config{
-        .shader = {.name = vk_utils::kSceneShader, .fragmentEntry = fragmentEntry},
+        .shader = {.name = kSceneShader, .fragmentEntry = fragmentEntry},
         .debugName = ne::format("Scene_%s", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .colorAttachmentFormat = iColorFormat,
@@ -95,7 +96,7 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
       continue;
     }
     const Pipeline::Config config{
-        .shader = {.name = vk_utils::kSceneShader, .fragmentEntry = alphaMode == AlphaMode::Mask ? "fragShadowMasked" : ""},
+        .shader = {.name = kSceneShader, .fragmentEntry = alphaMode == AlphaMode::Mask ? "fragShadowMasked" : ""},
         .debugName = ne::format("Shadow_%s", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .depth = {.format = iDepthFormat, .biasSlope = ShadowCascades::kDepthBiasSlope, .clamp = true},

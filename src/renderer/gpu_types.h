@@ -21,8 +21,4 @@ inline void pushConstants(VkCommandBuffer iCommandBuffer, VkPipelineLayout iLayo
 // The views that show the lit image: the Cascades view is the lit image tinted. The channel views show values, not light.
 constexpr bool isLitView(DebugView iView) { return iView == DebugView::Lit || iView == DebugView::Cascades; }
 
-// A texture as shaders/modules/bindless.slang unpacks it: the bindless index in the low 16 bits, and the
-// sampler's (its index in SamplerManager::getSamplers()) in the high 16
-constexpr uint32_t packTexture(uint32_t iTextureIndex, uint32_t iSamplerIndex) { return iTextureIndex | (iSamplerIndex << 16); }
-
 } // namespace ne::gpu

@@ -5,26 +5,27 @@
 
 namespace ne {
 
-BindlessManager::BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManager, uint32_t iMaxSampledImages)
-    : mDevice(iDevice), mMaxSampledImages(iMaxSampledImages) {
+BindlessManager::BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManager, const Config& iConfig)
+    : mDevice(iDevice), mConfig(iConfig) {
   NE_ASSERT(mDevice != VK_NULL_HANDLE, "Device must not be VK_NULL_HANDLE");
   NE_ASSERT(iSamplerManager != nullptr, "SamplerManager cannot be null in BindlessManager");
+  NE_ASSERT(mConfig.samplerBinding != mConfig.sampledImageBinding, "The bindless arrays need a binding each");
 
   const uint32_t samplerCount = static_cast<uint32_t>(iSamplerManager->getSamplers().size());
 
-  // Set 0: binding 0 holds SamplerManager's immutable samplers, and binding 1 the sampled images. Update-after-bind, so
-  // its samplers count only against the update-after-bind limits.
+  // SamplerManager's immutable samplers, then the sampled images. Update-after-bind, so the samplers count only against
+  // the update-after-bind limits.
   std::array<VkDescriptorSetLayoutBinding, 2> bindings{};
 
-  bindings[0].binding = 0;
+  bindings[0].binding = mConfig.samplerBinding;
   bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
   bindings[0].descriptorCount = samplerCount;
   bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
   bindings[0].pImmutableSamplers = iSamplerManager->getSamplers().data();
 
-  bindings[1].binding = 1;
+  bindings[1].binding = mConfig.sampledImageBinding;
   bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-  bindings[1].descriptorCount = mMaxSampledImages;
+  bindings[1].descriptorCount = mConfig.maxSampledImages;
   bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
   bindings[1].pImmutableSamplers = nullptr;
 
@@ -51,7 +52,7 @@ BindlessManager::BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManag
   poolSizes[0].type = VK_DESCRIPTOR_TYPE_SAMPLER;
   poolSizes[0].descriptorCount = samplerCount;
   poolSizes[1].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-  poolSizes[1].descriptorCount = mMaxSampledImages;
+  poolSizes[1].descriptorCount = mConfig.maxSampledImages;
 
   VkDescriptorPoolCreateInfo poolInfo{};
   poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -72,7 +73,7 @@ BindlessManager::BindlessManager(VkDevice iDevice, SamplerManager* iSamplerManag
   VK_CHECK(vkAllocateDescriptorSets(mDevice, &allocInfo, &mDescriptorSet));
   vk_utils::setDebugObjectName(mDevice, mDescriptorSet, "Bindless_DescriptorSet");
 
-  NE_VERBOSE("Initialized BindlessManager: %u samplers, %u max sampled images", samplerCount, mMaxSampledImages);
+  NE_VERBOSE("Initialized BindlessManager: %u samplers, %u max sampled images", samplerCount, mConfig.maxSampledImages);
 }
 
 BindlessManager::~BindlessManager() {
@@ -111,7 +112,7 @@ void BindlessManager::writeSampledImage(uint32_t iIndex, VkImageView iImageView)
   VkWriteDescriptorSet write{};
   write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
   write.dstSet = mDescriptorSet;
-  write.dstBinding = 1;
+  write.dstBinding = mConfig.sampledImageBinding;
   write.dstArrayElement = iIndex;
   write.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
   write.descriptorCount = 1;

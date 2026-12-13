@@ -33,14 +33,10 @@
 
 namespace ne::vk_utils {
 
-constexpr VkDeviceSize kVertexPoolSize = 64 * 1024 * 1024;
-constexpr VkDeviceSize kIndexPoolSize = 32 * 1024 * 1024;
 constexpr VkDeviceSize kUploadBlockSize = 16 * 1024 * 1024;
 constexpr VkDeviceSize kStagingBufferSize = 64 * 1024 * 1024;
 constexpr uint32_t kMaxSampledImages = 4096;
 static_assert(kMaxSampledImages <= 0x10000, "gpu::packTexture keeps bindless indices in 16 bits");
-constexpr uint32_t kMaxMaterials = 4096;
-constexpr const char* kSceneShader = "scene";
 
 // Draws land in iRect of the attachments: all of them, one tile of the shadow atlas, or one face of a cube
 inline void setViewportAndScissor(VkCommandBuffer iCommandBuffer, const VkRect2D& iRect) {
