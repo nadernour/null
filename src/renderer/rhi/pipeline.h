@@ -81,4 +81,15 @@ public:
   GraphicsPipeline(VkDevice iDevice, const Config& iConfig);
 };
 
+class ComputePipeline : public Pipeline {
+public:
+  struct Config {
+    std::string shader;    // Required: the compiled shader's name; its entry point is compMain
+    std::string debugName; // Required
+    VkPipelineLayout layout = VK_NULL_HANDLE;
+  };
+
+  ComputePipeline(VkDevice iDevice, const Config& iConfig);
+};
+
 } // namespace ne

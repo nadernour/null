@@ -44,6 +44,7 @@ public typealias Mat4 = float4x4;
 // The bindless set's bindings, which shaders/modules/bindless.slang declares
 GPU_PUBLIC static const uint32_t kSamplerBinding = 0;
 GPU_PUBLIC static const uint32_t kSampledImageBinding = 1;
+GPU_PUBLIC static const uint32_t kStorageImageBinding = 2;
 
 // A texture and its sampler in one uint: the bindless index in the low 16 bits, and the sampler's (its index in
 // SamplerManager::getSamplers()) in the high 16
@@ -178,10 +179,13 @@ GPU_PUBLIC struct TonemapPushConstants {
   uint32_t applyCurve = 0; // 0 in debug views, so their values reach the screen unchanged
 };
 
-// Push constants of shaders/equirect_to_cube.slang, which draws one face of a cube from an equirectangular map
+// The bakes' workgroups cover this many texels of one face on a side
+GPU_PUBLIC static const uint32_t kBakeGroupSize = 8;
+
+// Push constants of shaders/equirect_to_cube.slang, which fills a cube's faces from an equirectangular map
 GPU_PUBLIC struct EquirectToCubePushConstants {
   uint32_t equirectTexture = 0; // As packTexture() packs it
-  uint32_t face = 0;            // Vulkan's layer order: +X, -X, +Y, -Y, +Z, -Z
+  uint32_t storageCube = 0;     // BindlessManager::registerStorageImage's slot
   uint32_t faceSize = 0;        // In texels
 };
 

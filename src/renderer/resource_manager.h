@@ -47,7 +47,7 @@ public:
   GeometryAllocator* getGeometryAllocator() const { return mGeometryAllocator.get(); }
   SamplerManager* getSamplerManager() const { return mSamplerManager.get(); }
   BindlessManager* getBindlessManager() const { return mBindlessManager.get(); }
-  // Shared by every graphics pipeline: set 0 is the bindless set, plus one push-constant range
+  // Shared by every pipeline, graphics and compute: set 0 is the bindless set, plus one push-constant range
   VkPipelineLayout getPipelineLayout() const { return mPipelineLayout; }
   // Material 0, from MaterialData{}: the engine's dielectric
   const std::shared_ptr<Material>& getDefaultMaterial() const { return mDefaultMaterial; }

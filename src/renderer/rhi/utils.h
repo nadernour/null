@@ -37,8 +37,9 @@ constexpr VkDeviceSize kUploadBlockSize = 16 * 1024 * 1024;
 constexpr VkDeviceSize kStagingBufferSize = 64 * 1024 * 1024;
 constexpr uint32_t kMaxSampledImages = 4096;
 static_assert(kMaxSampledImages <= 0x10000, "gpu::packTexture keeps bindless indices in 16 bits");
+constexpr uint32_t kMaxStorageImages = 16; // One per mip level being written: enough for a 32K image's chain
 
-// Draws land in iRect of the attachments: all of them, one tile of the shadow atlas, or one face of a cube
+// Draws land in iRect of the attachments: all of them, or one tile of the shadow atlas
 inline void setViewportAndScissor(VkCommandBuffer iCommandBuffer, const VkRect2D& iRect) {
   const VkViewport viewport{
       .x = static_cast<float>(iRect.offset.x),

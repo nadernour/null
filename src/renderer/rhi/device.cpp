@@ -76,7 +76,9 @@ void Device::pickPhysicalDevice(VkInstance iInstance, const Config& iConfig) {
       if (queueFamily.queueCount <= 0) {
         break;
       }
-      if (queueFamily.queueFlags & VK_QUEUE_GRAPHICS_BIT) {
+      // One queue records both draws and dispatches; Vulkan guarantees a family with both wherever one has graphics
+      constexpr VkQueueFlags kRequiredQueueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
+      if ((queueFamily.queueFlags & kRequiredQueueFlags) == kRequiredQueueFlags) {
         if (iConfig.surface != VK_NULL_HANDLE) {
           VkBool32 presentSupport = false;
           vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, static_cast<uint32_t>(queueIndex), iConfig.surface,
@@ -153,8 +155,13 @@ void Device::pickPhysicalDevice(VkInstance iInstance, const Config& iConfig) {
         vulkan12Features.descriptorBindingSampledImageUpdateAfterBind && vulkan12Features.descriptorBindingPartiallyBound &&
         vulkan12Features.runtimeDescriptorArray;
 
+    // Compute shaders write the bindless set's storage images, picked by an index from their push constants
+    const bool supportsStorageImages = features2.features.shaderStorageImageArrayDynamicIndexing &&
+                                       vulkan12Features.descriptorBindingStorageImageUpdateAfterBind;
+
     const bool supportsRequiredFeatures = supportsModernPipeline && supportsBufferDeviceAddress && supportsGpuDrivenRendering &&
-                                          supportsTextureFiltering && supportsDepthClamp && supportsDescriptorIndexing;
+                                          supportsTextureFiltering && supportsDepthClamp && supportsDescriptorIndexing &&
+                                          supportsStorageImages;
 
     if (!(supportsVulkanApi && supportRequiredQueueFamilies && supportsAllRequiredExtensions && supportsSwapChain &&
           supportsRequiredFeatures)) {
@@ -212,6 +219,7 @@ void Device::createLogicalDevice(const Config& iConfig) {
   vulkan12Features.descriptorIndexing = VK_TRUE;
   vulkan12Features.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
   vulkan12Features.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+  vulkan12Features.descriptorBindingStorageImageUpdateAfterBind = VK_TRUE;
   vulkan12Features.descriptorBindingPartiallyBound = VK_TRUE;
   vulkan12Features.runtimeDescriptorArray = VK_TRUE;
   VkPhysicalDeviceVulkan11Features vulkan11Features{};
@@ -224,6 +232,7 @@ void Device::createLogicalDevice(const Config& iConfig) {
   deviceFeatures.features.multiDrawIndirect = VK_TRUE;
   deviceFeatures.features.samplerAnisotropy = VK_TRUE;
   deviceFeatures.features.depthClamp = VK_TRUE;
+  deviceFeatures.features.shaderStorageImageArrayDynamicIndexing = VK_TRUE;
   VkDeviceCreateInfo deviceCreateInfo{};
   deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
   deviceCreateInfo.pNext = &deviceFeatures;

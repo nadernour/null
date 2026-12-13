@@ -8,9 +8,10 @@
 // The C++ side of shaders/shared/gpu_types.h: C++ code includes this header, which adds the C++-only helpers
 namespace ne::gpu {
 
-// The one push-constant range every graphics pipeline shares; Vulkan guarantees 128 bytes
+// The one push-constant range every pipeline shares; Vulkan guarantees 128 bytes
 constexpr uint32_t kPushConstantsSize = 128;
-constexpr VkShaderStageFlags kPushConstantStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+constexpr VkShaderStageFlags kPushConstantStages =
+    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
 
 // vkCmdPushConstants must name every stage of the shared range, so every push goes through here
 inline void pushConstants(VkCommandBuffer iCommandBuffer, VkPipelineLayout iLayout, const void* iData, uint32_t iSize) {

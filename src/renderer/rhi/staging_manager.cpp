@@ -16,6 +16,10 @@ namespace ne {
 
 namespace {
 
+// Any stage that samples the bindless set may be the first to read an upload
+constexpr VkPipelineStageFlags2 kSamplingStages =
+    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+
 // Tightly packed bytes of one mip level
 VkDeviceSize getLevelSize(const Image::Config& iConfig, uint32_t iLevel) {
   return static_cast<VkDeviceSize>(math::max(1u, iConfig.width >> iLevel)) * math::max(1u, iConfig.height >> iLevel) *
@@ -137,8 +141,7 @@ void StagingManager::stageImageUpload(Image& iDstImage, const void* iPixelData, 
     VkCommandBuffer cmd = mDevice->beginOneTimeCommand();
     iDstImage.transition(cmd, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT);
     recordImageCopy(cmd, tempStaging.getBuffer(), iDstImage);
-    iDstImage.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_READ_BIT,
-                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT);
+    iDstImage.transition(cmd, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_READ_BIT, kSamplingStages);
     mDevice->endOneTimeCommand(cmd);
     return;
   }
@@ -176,8 +179,8 @@ void StagingManager::flushBatch() {
 
   barriers.clear();
   for (const auto& item : mPendingImageUploads) {
-    barriers.push_back(item.image->transitionBarrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_READ_BIT,
-                                                     VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT));
+    barriers.push_back(
+        item.image->transitionBarrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_2_SHADER_READ_BIT, kSamplingStages));
   }
   vk_utils::pipelineBarrier(cmd, barriers);
 

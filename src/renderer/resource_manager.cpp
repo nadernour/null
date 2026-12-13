@@ -60,6 +60,7 @@ ResourceManager::ResourceManager(Device* iDevice) : mDevice(iDevice) {
                                                        BindlessManager::Config{
                                                            .samplerBinding = gpu::kSamplerBinding,
                                                            .sampledImageBinding = gpu::kSampledImageBinding,
+                                                           .storageImageBinding = gpu::kStorageImageBinding,
                                                        });
 
   VkDescriptorSetLayout setLayout = mBindlessManager->getDescriptorSetLayout();
@@ -164,7 +165,7 @@ uint32_t ResourceManager::createTexture(const ImageData& iImageData, const std::
              iImageData.width, iImageData.height, maxDimension, maxDimension);
     return kFallbackTextureIndex;
   }
-  if (mBindlessManager->isFull()) {
+  if (!mBindlessManager->hasFreeSampledImageSlot()) {
     NE_ERROR("ResourceManager: Texture '%s' has no bindless slot left (all %u are taken); using the white fallback", name.c_str(),
              mBindlessManager->getMaxSampledImages());
     return kFallbackTextureIndex;

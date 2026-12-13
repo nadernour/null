@@ -19,3 +19,6 @@ public TextureCube gCubeTextures[];
 
 [allow("parameterBindingsOverlap")] [vk::binding(kSampledImageBinding, 0)]
 public Texture2DMS<float4> gMsaaTextures[];
+
+[vk::image_format("rgba16f")] [vk::binding(kStorageImageBinding, 0)]
+public RWTexture2DArray<float4> gStorageCubes[];

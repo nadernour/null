@@ -2,10 +2,10 @@
 
 #include "renderer/rhi/rhi_types.h"
 
-#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 #include <volk/volk.h>
 
 namespace ne {
@@ -48,8 +48,8 @@ public:
   bool isValid() const { return mImage != VK_NULL_HANDLE; }
   VkImage getImage() const { return mImage; }
   VkImageView getImageView() const { return mImageView; } // A cube view for a cube
-  // A cube's face as a 2D view of mip 0, to render into
-  VkImageView getFaceView(uint32_t iFace) const { return mFaceViews.at(iFace); }
+  // One mip level for a compute shader to write, a cube's as a 2D array of its six faces. Needs the storage usage.
+  VkImageView getStorageView(uint32_t iMipLevel) const { return mStorageViews.at(iMipLevel); }
   const Config& getConfig() const { return mConfig; }
   const VkImageSubresourceRange& getSubresourceRange() const { return mSubresourceRange; }
 
@@ -60,7 +60,7 @@ private:
   VkImage mImage = VK_NULL_HANDLE;
   MemoryAllocation mAllocation = nullptr;
   VkImageView mImageView = VK_NULL_HANDLE;
-  std::array<VkImageView, 6> mFaceViews{}; // Null unless a cube
+  std::vector<VkImageView> mStorageViews; // One per mip level; empty without the storage usage
   VkImageSubresourceRange mSubresourceRange{};
 
   // Last layout, access, and stage recorded on this image; its next barrier starts from them

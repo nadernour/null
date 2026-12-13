@@ -49,14 +49,14 @@ Image::Image(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConfig
 
   VK_CHECK(vkCreateImageView(mDevice->getDevice(), &viewInfo, nullptr, &mImageView));
 
-  if (mConfig.cube) {
-    VkImageViewCreateInfo faceViewInfo = viewInfo;
-    faceViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    faceViewInfo.subresourceRange.levelCount = 1;
-    faceViewInfo.subresourceRange.layerCount = 1;
-    for (uint32_t face = 0; face < layerCount; ++face) {
-      faceViewInfo.subresourceRange.baseArrayLayer = face;
-      VK_CHECK(vkCreateImageView(mDevice->getDevice(), &faceViewInfo, nullptr, &mFaceViews[face]));
+  if (mConfig.usage & VK_IMAGE_USAGE_STORAGE_BIT) {
+    VkImageViewCreateInfo storageViewInfo = viewInfo;
+    storageViewInfo.viewType = mConfig.cube ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
+    storageViewInfo.subresourceRange.levelCount = 1; // A storage descriptor's view has exactly one level
+    mStorageViews.resize(mConfig.mipLevels);
+    for (uint32_t level = 0; level < mConfig.mipLevels; ++level) {
+      storageViewInfo.subresourceRange.baseMipLevel = level;
+      VK_CHECK(vkCreateImageView(mDevice->getDevice(), &storageViewInfo, nullptr, &mStorageViews[level]));
     }
   }
 
@@ -67,9 +67,9 @@ Image::Image(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConfig
   if (!mConfig.debugName.empty()) {
     vk_utils::setDebugObjectName(mDevice->getDevice(), mImage, mConfig.debugName);
     vk_utils::setDebugObjectName(mDevice->getDevice(), mImageView, mConfig.debugName + "_View");
-    for (uint32_t face = 0; face < 6 && mFaceViews[face] != VK_NULL_HANDLE; ++face) {
-      vk_utils::setDebugObjectName(mDevice->getDevice(), mFaceViews[face],
-                                   ne::format("%s_Face%u", mConfig.debugName.c_str(), face));
+    for (uint32_t level = 0; level < mStorageViews.size(); ++level) {
+      vk_utils::setDebugObjectName(mDevice->getDevice(), mStorageViews[level],
+                                   ne::format("%s_StorageMip%u", mConfig.debugName.c_str(), level));
     }
   }
 
@@ -80,8 +80,8 @@ Image::Image(Device* iDevice, const Config& iConfig) : mDevice(iDevice), mConfig
 }
 
 Image::~Image() {
-  for (VkImageView faceView : mFaceViews) {
-    vkDestroyImageView(mDevice->getDevice(), faceView, nullptr); // A non-cube's are null, which this ignores
+  for (VkImageView storageView : mStorageViews) {
+    vkDestroyImageView(mDevice->getDevice(), storageView, nullptr);
   }
   vkDestroyImageView(mDevice->getDevice(), mImageView, nullptr);
   mDevice->getMemoryAllocator()->destroyImage(mImage, mAllocation);

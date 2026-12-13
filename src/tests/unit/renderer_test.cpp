@@ -170,10 +170,10 @@ NE_TEST_CASE("renderer", "Frames Render Without Lights Or An Environment") {
   NE_TEST_ASSERT(!ioContext.app->getWindow()->shouldClose(), "The window stayed open, so all three frames ran.");
 }
 
-// A two-color map made here, so the test needs no asset: the bake's six passes, and the sky drawn between BasicApp's
-// masked and blended draws
+// A two-color map made here, so the test needs no asset: the bake's dispatch, and the sky drawn between BasicApp's masked
+// and blended draws. Its faces are 18 texels wide, which isn't a whole number of the bake's workgroups.
 NE_TEST_CASE("renderer", "Frames Render With An Environment Map") {
-  ImageData equirect{.width = 64, .height = 32, .channelType = ImageData::ChannelType::Float16, .srgb = false};
+  ImageData equirect{.width = 72, .height = 36, .channelType = ImageData::ChannelType::Float16, .srgb = false};
   equirect.pixels.resize(equirect.getSizeInBytes());
   for (uint32_t y = 0; y < equirect.height; ++y) {
     const bool isSky = y < equirect.height / 2;

@@ -210,4 +210,25 @@ GraphicsPipeline::GraphicsPipeline(VkDevice iDevice, const Config& iConfig)
              iConfig.shader.name.c_str(), (void*)mPipeline, (void*)mPipelineLayout);
 }
 
+ComputePipeline::ComputePipeline(VkDevice iDevice, const Config& iConfig)
+    : Pipeline(iDevice, iConfig.layout, VK_PIPELINE_BIND_POINT_COMPUTE) {
+  NE_ASSERT(!iConfig.debugName.empty(), "The pipeline for shader '%s' needs a debug name", iConfig.shader.c_str());
+  VkShaderModule shaderModule = createShaderModule(iConfig.shader);
+
+  VkComputePipelineCreateInfo pipelineCreateInfo{};
+  pipelineCreateInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+  pipelineCreateInfo.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+  pipelineCreateInfo.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+  pipelineCreateInfo.stage.module = shaderModule;
+  pipelineCreateInfo.stage.pName = "compMain";
+  pipelineCreateInfo.layout = mPipelineLayout;
+
+  VK_CHECK(vkCreateComputePipelines(mDevice, VK_NULL_HANDLE, 1, &pipelineCreateInfo, nullptr, &mPipeline));
+  vk_utils::setDebugObjectName(mDevice, mPipeline, ne::format("%s_ComputePipeline", iConfig.debugName.c_str()).c_str());
+
+  vkDestroyShaderModule(mDevice, shaderModule, nullptr);
+  NE_VERBOSE("Created Compute Pipeline '%s' for shader: '%s' (Pipeline: %p, Layout: %p)", iConfig.debugName.c_str(),
+             iConfig.shader.c_str(), (void*)mPipeline, (void*)mPipelineLayout);
+}
+
 } // namespace ne
