@@ -9,14 +9,14 @@ namespace ne {
 FullscreenDraw::FullscreenDraw(Device* iDevice, VkPipelineLayout iPipelineLayout, const Config& iConfig) {
   NE_ASSERT(iDevice && iPipelineLayout != VK_NULL_HANDLE && iConfig.colorFormat != VK_FORMAT_UNDEFINED);
 
-  const Pipeline::Config pipelineConfig{
+  const GraphicsPipeline::Config pipelineConfig{
       .shader = {.name = iConfig.shader},
       .debugName = iConfig.debugName,
       .layout = iPipelineLayout,
       .colorAttachmentFormat = iConfig.colorFormat,
-      .depth = {.mode = Pipeline::DepthMode::Disabled},
+      .depth = {.mode = GraphicsPipeline::DepthMode::Disabled},
   };
-  mPipeline = std::make_unique<Pipeline>(iDevice->getDevice(), pipelineConfig);
+  mPipeline = std::make_unique<GraphicsPipeline>(iDevice->getDevice(), pipelineConfig);
 }
 
 FullscreenDraw::~FullscreenDraw() = default;

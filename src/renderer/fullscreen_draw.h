@@ -8,7 +8,7 @@
 namespace ne {
 
 class Device;
-class Pipeline;
+class GraphicsPipeline;
 
 // One fullscreen triangle drawn with its own shader, whose vertMain covers the screen and whose fragMain computes every
 // pixel (the MSAA resolve, the tonemap)
@@ -32,7 +32,7 @@ public:
   void record(VkCommandBuffer iCommandBuffer, const void* iPushConstants, uint32_t iPushConstantsSize);
 
 private:
-  std::unique_ptr<Pipeline> mPipeline;
+  std::unique_ptr<GraphicsPipeline> mPipeline;
 };
 
 } // namespace ne

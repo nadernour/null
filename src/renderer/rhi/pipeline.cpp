@@ -11,8 +11,70 @@
 
 namespace ne {
 
-Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
+Pipeline::Pipeline(VkDevice iDevice, VkPipelineLayout iLayout, VkPipelineBindPoint iBindPoint)
+    : mDevice(iDevice), mPipelineLayout(iLayout), mBindPoint(iBindPoint) {
   NE_ASSERT(mDevice != VK_NULL_HANDLE, "Device must not be VK_NULL_HANDLE");
+  NE_ASSERT(mPipelineLayout != VK_NULL_HANDLE, "Pipeline layout must not be VK_NULL_HANDLE");
+}
+
+Pipeline::~Pipeline() {
+  NE_VERBOSE("Destroyed Pipeline (Pipeline: %p, Layout: %p)", (void*)mPipeline, (void*)mPipelineLayout);
+  vkDestroyPipeline(mDevice, mPipeline, nullptr);
+}
+
+void Pipeline::bind(VkCommandBuffer iCommandBuffer) { vkCmdBindPipeline(iCommandBuffer, mBindPoint, mPipeline); }
+
+VkPipelineLayout Pipeline::createPipelineLayout(VkDevice iDevice, const std::vector<VkDescriptorSetLayout>& iDescriptorSetLayouts,
+                                                const std::vector<VkPushConstantRange>& iPushConstantRanges,
+                                                const std::string& iDebugName) {
+  NE_ASSERT(iDevice != VK_NULL_HANDLE, "Device must not be null");
+
+  VkPipelineLayoutCreateInfo layoutCreateInfo{};
+  layoutCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+  layoutCreateInfo.setLayoutCount = static_cast<uint32_t>(iDescriptorSetLayouts.size());
+  layoutCreateInfo.pSetLayouts = iDescriptorSetLayouts.empty() ? nullptr : iDescriptorSetLayouts.data();
+  layoutCreateInfo.pushConstantRangeCount = static_cast<uint32_t>(iPushConstantRanges.size());
+  layoutCreateInfo.pPushConstantRanges = iPushConstantRanges.empty() ? nullptr : iPushConstantRanges.data();
+
+  VkPipelineLayout layout = VK_NULL_HANDLE;
+  VK_CHECK(vkCreatePipelineLayout(iDevice, &layoutCreateInfo, nullptr, &layout));
+  if (!iDebugName.empty()) {
+    vk_utils::setDebugObjectName(iDevice, layout, iDebugName.c_str());
+  }
+  return layout;
+}
+
+void Pipeline::destroyPipelineLayout(VkDevice iDevice, VkPipelineLayout iPipelineLayout) {
+  if (iDevice != VK_NULL_HANDLE && iPipelineLayout != VK_NULL_HANDLE) {
+    vkDestroyPipelineLayout(iDevice, iPipelineLayout, nullptr);
+  }
+}
+
+VkShaderModule Pipeline::createShaderModule(const std::string& iShaderName) {
+  std::string fullPath = ne::fs::resolveShaderPath(iShaderName);
+  std::ifstream file(fullPath, std::ios::ate | std::ios::binary);
+  NE_ASSERT(file.is_open(), "failed to open file: %s", fullPath.c_str());
+
+  std::vector<char> fileBuffer(file.tellg());
+  file.seekg(0, std::ios::beg);
+  file.read(fileBuffer.data(), static_cast<std::streamsize>(fileBuffer.size()));
+  file.close();
+
+  VkShaderModuleCreateInfo shaderModuleCreateInfo{};
+  shaderModuleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+  shaderModuleCreateInfo.codeSize = fileBuffer.size();
+  shaderModuleCreateInfo.pCode = reinterpret_cast<const uint32_t*>(fileBuffer.data());
+
+  VkShaderModule shaderModule;
+  VK_CHECK(vkCreateShaderModule(mDevice, &shaderModuleCreateInfo, nullptr, &shaderModule));
+
+  NE_VERBOSE("Loaded and created shader module: '%s' (Size: %s)", iShaderName.c_str(),
+             (vk_utils::formatBytes(fileBuffer.size())).c_str());
+  return shaderModule;
+}
+
+GraphicsPipeline::GraphicsPipeline(VkDevice iDevice, const Config& iConfig)
+    : Pipeline(iDevice, iConfig.layout, VK_PIPELINE_BIND_POINT_GRAPHICS) {
   NE_ASSERT(!iConfig.debugName.empty(), "The pipeline for shader '%s' needs a debug name", iConfig.shader.name.c_str());
   VkShaderModule shaderModule = createShaderModule(iConfig.shader.name);
 
@@ -104,9 +166,6 @@ Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
   colorBlendStateCreateInfo.attachmentCount = hasColor ? 1 : 0;
   colorBlendStateCreateInfo.pAttachments = hasColor ? &colorBendAttachmentState : nullptr;
 
-  NE_ASSERT(iConfig.layout != VK_NULL_HANDLE, "Pipeline layout must not be VK_NULL_HANDLE");
-  mPipelineLayout = iConfig.layout;
-
   // Cull mode and front face are core dynamic state since Vulkan 1.3
   std::vector<VkDynamicState> dynamicState = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE,
                                               VK_DYNAMIC_STATE_FRONT_FACE};
@@ -143,72 +202,12 @@ Pipeline::Pipeline(VkDevice iDevice, const Config& iConfig) : mDevice(iDevice) {
   graphicsPipelineCreateInfo.basePipelineHandle = VK_NULL_HANDLE;
   graphicsPipelineCreateInfo.basePipelineIndex = 0;
 
-  VK_CHECK(vkCreateGraphicsPipelines(mDevice, VK_NULL_HANDLE, 1, &graphicsPipelineCreateInfo, nullptr, &mGraphicsPipeline));
-  vk_utils::setDebugObjectName(mDevice, mGraphicsPipeline, ne::format("%s_GraphicsPipeline", iConfig.debugName.c_str()).c_str());
+  VK_CHECK(vkCreateGraphicsPipelines(mDevice, VK_NULL_HANDLE, 1, &graphicsPipelineCreateInfo, nullptr, &mPipeline));
+  vk_utils::setDebugObjectName(mDevice, mPipeline, ne::format("%s_GraphicsPipeline", iConfig.debugName.c_str()).c_str());
 
   vkDestroyShaderModule(mDevice, shaderModule, nullptr);
   NE_VERBOSE("Created Graphics Pipeline '%s' for shader: '%s' (Pipeline: %p, Layout: %p)", iConfig.debugName.c_str(),
-             iConfig.shader.name.c_str(), (void*)mGraphicsPipeline, (void*)mPipelineLayout);
-}
-
-Pipeline::~Pipeline() {
-  NE_VERBOSE("Destroyed Graphics Pipeline (Pipeline: %p, Layout: %p)", (void*)mGraphicsPipeline, (void*)mPipelineLayout);
-  if (mGraphicsPipeline != VK_NULL_HANDLE) {
-    vkDestroyPipeline(mDevice, mGraphicsPipeline, nullptr);
-  }
-}
-
-VkPipelineLayout Pipeline::createPipelineLayout(VkDevice iDevice, const std::vector<VkDescriptorSetLayout>& iDescriptorSetLayouts,
-                                                const std::vector<VkPushConstantRange>& iPushConstantRanges,
-                                                const std::string& iDebugName) {
-  NE_ASSERT(iDevice != VK_NULL_HANDLE, "Device must not be null");
-
-  VkPipelineLayoutCreateInfo layoutCreateInfo{};
-  layoutCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-  layoutCreateInfo.setLayoutCount = static_cast<uint32_t>(iDescriptorSetLayouts.size());
-  layoutCreateInfo.pSetLayouts = iDescriptorSetLayouts.empty() ? nullptr : iDescriptorSetLayouts.data();
-  layoutCreateInfo.pushConstantRangeCount = static_cast<uint32_t>(iPushConstantRanges.size());
-  layoutCreateInfo.pPushConstantRanges = iPushConstantRanges.empty() ? nullptr : iPushConstantRanges.data();
-
-  VkPipelineLayout layout = VK_NULL_HANDLE;
-  VK_CHECK(vkCreatePipelineLayout(iDevice, &layoutCreateInfo, nullptr, &layout));
-  if (!iDebugName.empty()) {
-    vk_utils::setDebugObjectName(iDevice, layout, iDebugName.c_str());
-  }
-  return layout;
-}
-
-void Pipeline::destroyPipelineLayout(VkDevice iDevice, VkPipelineLayout iPipelineLayout) {
-  if (iDevice != VK_NULL_HANDLE && iPipelineLayout != VK_NULL_HANDLE) {
-    vkDestroyPipelineLayout(iDevice, iPipelineLayout, nullptr);
-  }
-}
-
-void Pipeline::bind(VkCommandBuffer iCommandBuffer) {
-  vkCmdBindPipeline(iCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, mGraphicsPipeline);
-}
-
-VkShaderModule Pipeline::createShaderModule(const std::string& iShaderName) {
-  std::string fullPath = ne::fs::resolveShaderPath(iShaderName);
-  std::ifstream file(fullPath, std::ios::ate | std::ios::binary);
-  NE_ASSERT(file.is_open(), "failed to open file: %s", fullPath.c_str());
-
-  std::vector<char> fileBuffer(file.tellg());
-  file.seekg(0, std::ios::beg);
-  file.read(fileBuffer.data(), static_cast<std::streamsize>(fileBuffer.size()));
-  file.close();
-
-  VkShaderModuleCreateInfo shaderModuleCreateInfo{};
-  shaderModuleCreateInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-  shaderModuleCreateInfo.codeSize = fileBuffer.size();
-  shaderModuleCreateInfo.pCode = reinterpret_cast<const uint32_t*>(fileBuffer.data());
-
-  VkShaderModule shaderModule;
-  VK_CHECK(vkCreateShaderModule(mDevice, &shaderModuleCreateInfo, nullptr, &shaderModule));
-
-  NE_VERBOSE("Loaded and created shader module: '%s' (Size: %s)", iShaderName.c_str(),
-             (vk_utils::formatBytes(fileBuffer.size())).c_str());
-  return shaderModule;
+             iConfig.shader.name.c_str(), (void*)mPipeline, (void*)mPipelineLayout);
 }
 
 } // namespace ne

@@ -15,7 +15,7 @@ namespace ne {
 
 class Device;
 class GeometryAllocator;
-class Pipeline;
+class GraphicsPipeline;
 class Registry;
 class ResourceManager;
 
@@ -90,10 +90,10 @@ private:
   uint32_t mEnvBrdfTexture = 0;
   uint32_t mEnvironmentSampler = 0; // For the environment's cube
   // Indexed by AlphaMode, all built up front
-  std::array<std::unique_ptr<Pipeline>, static_cast<size_t>(AlphaMode::Count)> mPipelines;
+  std::array<std::unique_ptr<GraphicsPipeline>, static_cast<size_t>(AlphaMode::Count)> mPipelines;
   // The same for shadow views; the Blend slot stays empty
-  std::array<std::unique_ptr<Pipeline>, static_cast<size_t>(AlphaMode::Count)> mShadowPipelines;
-  std::unique_ptr<Pipeline> mSkyPipeline;
+  std::array<std::unique_ptr<GraphicsPipeline>, static_cast<size_t>(AlphaMode::Count)> mShadowPipelines;
+  std::unique_ptr<GraphicsPipeline> mSkyPipeline;
 
   // What prepare() gathers
   bool mHasEnvCubemap = false;        // Whether mFrameUniforms.envCubemap holds one

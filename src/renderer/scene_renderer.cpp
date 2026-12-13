@@ -76,17 +76,18 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
     const bool isMasked = alphaMode == AlphaMode::Mask;
     const bool isBlended = alphaMode == AlphaMode::Blend;
     const char* fragmentEntry = !isMasked ? "fragMain" : msaa ? "fragMainMaskedAlphaToCoverage" : "fragMainMasked";
-    const Pipeline::Config config{
+    const GraphicsPipeline::Config config{
         .shader = {.name = kSceneShader, .fragmentEntry = fragmentEntry},
         .debugName = ne::format("Scene_%s", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .colorAttachmentFormat = iColorFormat,
-        .depth = {.format = iDepthFormat, .mode = isBlended ? Pipeline::DepthMode::ReadOnly : Pipeline::DepthMode::ReadWrite},
-        .blendMode = isBlended ? Pipeline::BlendMode::Alpha : Pipeline::BlendMode::Disabled,
+        .depth = {.format = iDepthFormat,
+                  .mode = isBlended ? GraphicsPipeline::DepthMode::ReadOnly : GraphicsPipeline::DepthMode::ReadWrite},
+        .blendMode = isBlended ? GraphicsPipeline::BlendMode::Alpha : GraphicsPipeline::BlendMode::Disabled,
         .samples = iSamples,
         .alphaToCoverage = isMasked && msaa,
     };
-    mPipelines[i] = std::make_unique<Pipeline>(iDevice->getDevice(), config);
+    mPipelines[i] = std::make_unique<GraphicsPipeline>(iDevice->getDevice(), config);
   }
 
   // Opaque casters need no fragment shader. Depth clamp keeps casters in front of a cascade's near plane casting.
@@ -95,25 +96,25 @@ SceneRenderer::SceneRenderer(Device* iDevice, ResourceManager* iResourceManager,
     if (!castsShadows(alphaMode)) {
       continue;
     }
-    const Pipeline::Config config{
+    const GraphicsPipeline::Config config{
         .shader = {.name = kSceneShader, .fragmentEntry = alphaMode == AlphaMode::Mask ? "fragShadowMasked" : ""},
         .debugName = ne::format("Shadow_%s", toString(alphaMode)),
         .layout = iResourceManager->getPipelineLayout(),
         .depth = {.format = iDepthFormat, .biasSlope = ShadowCascades::kDepthBiasSlope, .clamp = true},
     };
-    mShadowPipelines[i] = std::make_unique<Pipeline>(iDevice->getDevice(), config);
+    mShadowPipelines[i] = std::make_unique<GraphicsPipeline>(iDevice->getDevice(), config);
   }
 
   // At the far plane with depth read-only, so it shows only where no draw wrote depth
-  const Pipeline::Config skyConfig{
+  const GraphicsPipeline::Config skyConfig{
       .shader = {.name = "sky"},
       .debugName = "Scene_Sky",
       .layout = iResourceManager->getPipelineLayout(),
       .colorAttachmentFormat = iColorFormat,
-      .depth = {.format = iDepthFormat, .mode = Pipeline::DepthMode::ReadOnly},
+      .depth = {.format = iDepthFormat, .mode = GraphicsPipeline::DepthMode::ReadOnly},
       .samples = iSamples,
   };
-  mSkyPipeline = std::make_unique<Pipeline>(iDevice->getDevice(), skyConfig);
+  mSkyPipeline = std::make_unique<GraphicsPipeline>(iDevice->getDevice(), skyConfig);
 }
 
 SceneRenderer::~SceneRenderer() = default;
@@ -297,7 +298,7 @@ void SceneRenderer::recordView(VkCommandBuffer iCommandBuffer, UploadAllocator& 
 void SceneRenderer::recordBatches(VkCommandBuffer iCommandBuffer, const std::vector<Batch>& iBatches, bool iShadowView,
                                   VkDeviceAddress iGlobalUniforms) const {
   const auto& pipelines = iShadowView ? mShadowPipelines : mPipelines;
-  const Pipeline* boundPipeline = nullptr;
+  const GraphicsPipeline* boundPipeline = nullptr;
   // Unknown until the first batch sets them
   std::optional<VkCullModeFlags> boundCullMode;
   std::optional<VkFrontFace> boundFrontFace;
@@ -306,7 +307,7 @@ void SceneRenderer::recordBatches(VkCommandBuffer iCommandBuffer, const std::vec
     if (iShadowView && !castsShadows(batch.alphaMode)) {
       continue;
     }
-    Pipeline& pipeline = *pipelines[static_cast<size_t>(batch.alphaMode)];
+    GraphicsPipeline& pipeline = *pipelines[static_cast<size_t>(batch.alphaMode)];
     if (boundPipeline != &pipeline) {
       boundPipeline = &pipeline;
       pipeline.bind(iCommandBuffer);
